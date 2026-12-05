@@ -171,12 +171,61 @@
         "posterior_probability": 0.7374947094793337,
         "entropy_final": 0.9491281442228803
       },
+      "discovery_confidence": {
+        "status": "uncertain",
+        "joint_posterior_probability": 0.7374947094793337,
+        "posterior_threshold": 0.9,
+        "active_hypothesis": [
+          "workers"
+        ],
+        "marginal_inclusion": {
+          "cache": 0.10953934472795818,
+          "database": 0.08087847214046799,
+          "workers": 0.9999999999910689,
+          "logging": 0.09890363911511536
+        },
+        "model_mismatch_warning": true
+      },
+      "intervention_effectiveness": {
+        "validated": true,
+        "abstained": false,
+        "abstention_reasons": [],
+        "locked_candidate": {
+          "knob": "workers",
+          "dose": 0.3,
+          "role": "locked_final_validation"
+        },
+        "recommended_intervention": {
+          "knob": "workers",
+          "dose": 0.3,
+          "dose_percent": 30.0,
+          "optimality_claim": "smallest_validated_among_evaluated",
+          "optimality_note": "Smallest supported grid candidate validated on a locked independent batch; not an exhaustive proof of global optimality.",
+          "validated_failure_rate": 0.041666666666666664,
+          "validated_exact_binomial_upper_95": 0.12541440447448027,
+          "validated_wilson_upper_95": 0.11835929936466827,
+          "validated_mean_latency_ms": 125.84003147621148,
+          "final_validation_n": 48,
+          "final_validation_batches": 2,
+          "baseline_failure_rate": 0.9166666666666666,
+          "risk_reduction_pp": 87.5,
+          "cost_per_trial": 1.4,
+          "forced_without_abstention": false
+        },
+        "final_validation_n": 48,
+        "final_validation_batches": 2,
+        "final_validation_failures": 2,
+        "exact_binomial_upper_95": 0.12541440447448027,
+        "wilson_upper_95": 0.11835929936466827,
+        "target_risk": 0.15
+      },
       "discovery": {
         "status": "uncertain",
         "stopping_reason": "max_experiments_reached",
         "model_mismatch_warning": true,
         "experiment_count": 8,
         "experiment_cost": 8.799999999999999,
+        "replicas": 192,
         "steps": [
           {
             "step_index": 1,
@@ -665,6 +714,7 @@
             0.1,
             0.2,
             0.25,
+            0.29,
             0.3
           ],
           "monotone_supported": true,
@@ -672,10 +722,10 @@
           "non_monotone_risk_detected": false,
           "mismatch_warning": false,
           "mismatch_details": {
-            "linear_beta_at_020_ms": 23.899670024308204,
-            "linear_lack_of_fit_chi2": 3.0095478900378043,
-            "linear_lack_of_fit_p": 0.5562288570268201,
-            "max_linear_residual_z": 1.4466311987777714,
+            "linear_beta_at_020_ms": 23.60023352320045,
+            "linear_lack_of_fit_chi2": 3.26790241739523,
+            "linear_lack_of_fit_p": 0.6587592764782075,
+            "max_linear_residual_z": 1.541344608632058,
             "non_monotone_risk_pairs": []
           },
           "observed_outcomes": [
@@ -1076,6 +1126,85 @@
             },
             {
               "knob": "workers",
+              "dose": 0.29,
+              "dose_percent": 29.0,
+              "source": "observed",
+              "n": 24,
+              "cost": 1.4,
+              "failures": 5,
+              "failure_rate": 0.20833333333333334,
+              "failure_rate_ci_95": [
+                0.09244825352851857,
+                0.40470453253188665
+              ],
+              "failure_rate_upper_95": 0.3704803122401897,
+              "mean_latency_ms": 131.40948122074374,
+              "latency_se_ms": 4.208008723515593,
+              "latency_ci_95": [
+                122.70455195013346,
+                140.11441049135402
+              ],
+              "mean_benefit_ms": 32.99273349818764,
+              "benefit_se_ms": 2.8100181157667596,
+              "benefit_ci_95": [
+                27.17976813759134,
+                38.80569885878394
+              ],
+              "downstream_effects": {
+                "demand": {
+                  "control_mean": 100.13394550409873,
+                  "treated_mean": 100.13394550409873,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "cache_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 100.05536985685109,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "db_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 100.05536985685109,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "worker_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 71.03931259836428,
+                  "mean_reduction": 29.016057258486814,
+                  "se_reduction": 0.2741182090484048,
+                  "reduction_ci_95": [
+                    28.449000539184393,
+                    29.583113977789235
+                  ]
+                },
+                "log_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 100.05536985685109,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            },
+            {
+              "knob": "workers",
               "dose": 0.3,
               "dose_percent": 30.0,
               "source": "observed",
@@ -1165,18 +1294,18 @@
               "failure_rate": 0.8666666666666666,
               "failure_rate_ci_95": [
                 0.7666666666666666,
-                0.9502083333333331
+                0.9500000000000001
               ],
               "failure_rate_upper_95": 0.9416666666666667,
               "mean_latency_ms": 164.68385815574192,
               "latency_ci_95": [
-                161.20818054117166,
-                168.50130820895313
+                161.14672980305392,
+                168.44694134959
               ],
               "mean_benefit_ms": 1.152043841633477,
               "benefit_ci_95": [
-                0.8016207013752232,
-                1.4912617151087544
+                0.7984042811170232,
+                1.4743320931610215
               ],
               "downstream_effects": {
                 "demand": {
@@ -1203,8 +1332,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 1.0057073704592994,
                   "reduction_ci_95": [
-                    0.9867613361989088,
-                    1.0283817824245691
+                    0.9828357707665792,
+                    1.028510252950934
                   ]
                 },
                 "log_pressure": {
@@ -1225,19 +1354,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.8166666666666667,
               "failure_rate_ci_95": [
-                0.725,
-                0.9166666666666666
+                0.7277083333333334,
+                0.9085416666666666
               ],
-              "failure_rate_upper_95": 0.9083333333333333,
+              "failure_rate_upper_95": 0.9035267474113692,
               "mean_latency_ms": 163.73269688553802,
               "latency_ci_95": [
-                160.0602135168395,
-                168.1285250833448
+                159.93215609041633,
+                168.1294073970402
               ],
               "mean_benefit_ms": 2.304087683266954,
               "benefit_ci_95": [
-                1.6032414027504465,
-                2.9825234302175088
+                1.5968085622340464,
+                2.948664186322043
               ],
               "downstream_effects": {
                 "demand": {
@@ -1264,8 +1393,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 2.0114147409185987,
                   "reduction_ci_95": [
-                    1.9735226723978176,
-                    2.0567635648491382
+                    1.9656715415331585,
+                    2.057020505901868
                   ]
                 },
                 "log_pressure": {
@@ -1286,19 +1415,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.7666666666666666,
               "failure_rate_ci_95": [
-                0.6666666666666667,
-                0.8833333333333334
+                0.6623958333333334,
+                0.8833333333333333
               ],
               "failure_rate_upper_95": 0.875,
               "mean_latency_ms": 162.78153561533415,
               "latency_ci_95": [
-                158.41635299606907,
-                167.7842530924632
+                158.17636285840976,
+                168.091203496772
               ],
               "mean_benefit_ms": 3.456131524900431,
               "benefit_ci_95": [
-                2.4048621041256695,
-                4.4737851453262625
+                2.39521284335107,
+                4.4229962794830655
               ],
               "downstream_effects": {
                 "demand": {
@@ -1325,8 +1454,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 3.017122111377898,
                   "reduction_ci_95": [
-                    2.9602840085967266,
-                    3.0851453472737074
+                    2.948507312299738,
+                    3.0855307588528023
                   ]
                 },
                 "log_pressure": {
@@ -1347,19 +1476,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.7166666666666666,
               "failure_rate_ci_95": [
-                0.5997916666666668,
+                0.5916666666666667,
                 0.8583333333333334
               ],
-              "failure_rate_upper_95": 0.842083333333333,
+              "failure_rate_upper_95": 0.85,
               "mean_latency_ms": 161.83037434513025,
               "latency_ci_95": [
-                156.1415978850917,
-                167.5860648171853
+                156.09431890462645,
+                168.0144603922695
               ],
               "mean_benefit_ms": 4.608175366533908,
               "benefit_ci_95": [
-                3.206482805500893,
-                5.9650468604350175
+                3.193617124468093,
+                5.897328372644086
               ],
               "downstream_effects": {
                 "demand": {
@@ -1386,8 +1515,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 4.0228294818371975,
                   "reduction_ci_95": [
-                    3.9470453447956353,
-                    4.1135271296982765
+                    3.931343083066317,
+                    4.114041011803736
                   ]
                 },
                 "log_pressure": {
@@ -1408,19 +1537,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.6666666666666666,
               "failure_rate_ci_95": [
-                0.5208333333333334,
+                0.5,
                 0.8333333333333334
               ],
               "failure_rate_upper_95": 0.8333333333333334,
               "mean_latency_ms": 160.87921307492635,
               "latency_ci_95": [
-                153.5857166704923,
-                167.5860648171853
+                153.8021909624762,
+                168.0144603922695
               ],
               "mean_benefit_ms": 5.760219208167386,
               "benefit_ci_95": [
-                4.0081035068761155,
-                7.456308575543772
+                3.992021405585117,
+                7.371660465805109
               ],
               "downstream_effects": {
                 "demand": {
@@ -1447,8 +1576,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 5.028536852296497,
                   "reduction_ci_95": [
-                    4.933806680994544,
-                    5.141908912122846
+                    4.9141788538328965,
+                    5.142551264754671
                   ]
                 },
                 "log_pressure": {
@@ -1469,19 +1598,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.65,
               "failure_rate_ci_95": [
-                0.5138541666666666,
-                0.8
+                0.5,
+                0.8002083333333332
               ],
-              "failure_rate_upper_95": 0.7870262544938895,
+              "failure_rate_upper_95": 0.7916666666666665,
               "mean_latency_ms": 159.61629327376403,
               "latency_ci_95": [
-                153.50110958092543,
-                165.26186991950308
+                153.61202083349679,
+                165.32100072882747
               ],
               "mean_benefit_ms": 7.455494907767579,
               "benefit_ci_95": [
-                5.8831430941884495,
-                9.005810308619301
+                5.933083124107824,
+                8.982247816924982
               ],
               "downstream_effects": {
                 "demand": {
@@ -1508,8 +1637,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 6.051490999617453,
                   "reduction_ci_95": [
-                    5.9654882290874145,
-                    6.151477263106891
+                    5.949896078002603,
+                    6.144664968547835
                   ]
                 },
                 "log_pressure": {
@@ -1531,18 +1660,18 @@
               "failure_rate": 0.6333333333333333,
               "failure_rate_ci_95": [
                 0.5,
-                0.7708333333333334
+                0.7833333333333332
               ],
               "failure_rate_upper_95": 0.773279224089323,
               "mean_latency_ms": 158.35337347260167,
               "latency_ci_95": [
-                152.89636367179617,
-                162.93166880621817
+                152.99650861088332,
+                163.25735529141858
               ],
               "mean_benefit_ms": 9.150770607367775,
               "benefit_ci_95": [
-                7.561034602913831,
-                10.865738335366654
+                7.6310542824566285,
+                10.618031405773447
               ],
               "downstream_effects": {
                 "demand": {
@@ -1569,8 +1698,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 7.074445146938411,
                   "reduction_ci_95": [
-                    6.981419013159249,
-                    7.170250326681918
+                    6.980138632755269,
+                    7.183098217792404
                   ]
                 },
                 "log_pressure": {
@@ -1591,19 +1720,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.6166666666666667,
               "failure_rate_ci_95": [
-                0.47906250000000006,
-                0.75
+                0.48322916666666677,
+                0.7583333333333333
               ],
               "failure_rate_upper_95": 0.7595321936847567,
               "mean_latency_ms": 157.09045367143935,
               "latency_ci_95": [
-                151.82202623889162,
-                161.6307377586744
+                152.0804188822678,
+                161.75957954729478
               ],
               "mean_benefit_ms": 10.846046306967969,
               "benefit_ci_95": [
-                9.015268414251011,
-                12.90793648288885
+                9.003933403310501,
+                12.966821845718318
               ],
               "downstream_effects": {
                 "demand": {
@@ -1630,8 +1759,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 8.097399294259366,
                   "reduction_ci_95": [
-                    7.992237809800719,
-                    8.217383473372871
+                    7.984244375584048,
+                    8.231569991808176
                   ]
                 },
                 "log_pressure": {
@@ -1652,19 +1781,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.6000000000000001,
               "failure_rate_ci_95": [
-                0.4416666666666667,
-                0.75
+                0.45000000000000007,
+                0.7416666666666667
               ],
               "failure_rate_upper_95": 0.7457851632801902,
               "mean_latency_ms": 155.827533870277,
               "latency_ci_95": [
-                150.3289172020055,
-                161.04359019173103
+                150.06762744612647,
+                160.81995338976543
               ],
               "mean_benefit_ms": 12.541322006568162,
               "benefit_ci_95": [
-                10.291458835070372,
-                15.128543980963656
+                10.109403197160056,
+                15.174235494281788
               ],
               "downstream_effects": {
                 "demand": {
@@ -1691,8 +1820,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 9.120353441580322,
                   "reduction_ci_95": [
-                    8.974459166518132,
-                    9.273950214710059
+                    8.975884189846346,
+                    9.280407012742508
                   ]
                 },
                 "log_pressure": {
@@ -1713,19 +1842,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5833333333333334,
               "failure_rate_ci_95": [
-                0.3956597222222223,
-                0.75
+                0.4166666666666667,
+                0.7083333333333334
               ],
               "failure_rate_upper_95": 0.7320381328756237,
               "mean_latency_ms": 154.56461406911467,
               "latency_ci_95": [
-                147.60419085869108,
-                160.3973370534686
+                147.99286073551445,
+                159.7512873511416
               ],
               "mean_benefit_ms": 14.236597706168359,
               "benefit_ci_95": [
-                11.418655546601707,
-                17.303173259855154
+                11.251531266117091,
+                17.639861530013455
               ],
               "downstream_effects": {
                 "demand": {
@@ -1752,8 +1881,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 10.14330758890128,
                   "reduction_ci_95": [
-                    9.959655488589085,
-                    10.34043725443442
+                    9.960116056293884,
+                    10.34078746300507
                   ]
                 },
                 "log_pressure": {
@@ -1774,19 +1903,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5625,
               "failure_rate_ci_95": [
-                0.3956597222222223,
-                0.7105208333333333
+                0.4041666666666667,
+                0.6857291666666664
               ],
               "failure_rate_upper_95": 0.7130619209107765,
               "mean_latency_ms": 153.2861040955507,
               "latency_ci_95": [
-                146.90763151463761,
-                158.5838952844623
+                147.46771553443872,
+                158.25409137058458
               ],
               "mean_benefit_ms": 15.056563910748908,
               "benefit_ci_95": [
-                12.29807461805622,
-                18.069205984367322
+                12.24154268122163,
+                18.12127765988054
               ],
               "downstream_effects": {
                 "demand": {
@@ -1813,8 +1942,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 11.142329750447484,
                   "reduction_ci_95": [
-                    10.973503345755887,
-                    11.323428263102453
+                    10.979979173817162,
+                    11.332225229662352
                   ]
                 },
                 "log_pressure": {
@@ -1835,19 +1964,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5416666666666667,
               "failure_rate_ci_95": [
-                0.38322916666666673,
-                0.6751041666666666
+                0.39583333333333337,
+                0.6626041666666667
               ],
               "failure_rate_upper_95": 0.6940857089459291,
               "mean_latency_ms": 152.00759412198673,
               "latency_ci_95": [
-                146.47215448315106,
-                156.9106495494117
+                146.9862692307513,
+                156.64692943276071
               ],
               "mean_benefit_ms": 15.876530115329457,
               "benefit_ci_95": [
-                13.183219132510956,
-                18.664385780664364
+                13.126215629709613,
+                18.74683831851764
               ],
               "downstream_effects": {
                 "demand": {
@@ -1874,8 +2003,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 12.141351911993688,
                   "reduction_ci_95": [
-                    11.987677399672362,
-                    12.302440531733378
+                    11.975856885934594,
+                    12.32129665177952
                   ]
                 },
                 "log_pressure": {
@@ -1896,18 +2025,18 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5208333333333334,
               "failure_rate_ci_95": [
-                0.37479166666666675,
-                0.6458854166666667
+                0.3915104166666667,
+                0.6417187499999999
               ],
               "failure_rate_upper_95": 0.6751094969810818,
               "mean_latency_ms": 150.72908414842277,
               "latency_ci_95": [
-                145.78801825978567,
-                155.240974270069
+                146.1153902096829,
+                154.83764200695092
               ],
               "mean_benefit_ms": 16.696496319910008,
               "benefit_ci_95": [
-                14.113055082324163,
+                13.974591547212063,
                 19.40813597453589
               ],
               "downstream_effects": {
@@ -1935,8 +2064,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 13.140374073539892,
                   "reduction_ci_95": [
-                    12.975564671740038,
-                    13.303957069731188
+                    12.97821725842235,
+                    13.331481454299002
                   ]
                 },
                 "log_pressure": {
@@ -1957,19 +2086,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5,
               "failure_rate_ci_95": [
-                0.3664583333333334,
-                0.6166666666666667
+                0.375,
+                0.6292708333333332
               ],
               "failure_rate_upper_95": 0.6561332850162346,
               "mean_latency_ms": 149.4505741748588,
               "latency_ci_95": [
-                144.95641727660885,
-                153.7227880394308
+                145.53472266658315,
+                153.64611849176586
               ],
               "mean_benefit_ms": 17.516462524490557,
               "benefit_ci_95": [
-                14.86153250355822,
-                20.24283419498074
+                14.804836911558986,
+                20.106095518914803
               ],
               "downstream_effects": {
                 "demand": {
@@ -1996,8 +2125,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 14.139396235086098,
                   "reduction_ci_95": [
-                    13.955621517466367,
-                    14.313888906788788
+                    13.955621517466366,
+                    14.337657974901846
                   ]
                 },
                 "log_pressure": {
@@ -2018,19 +2147,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.47916666666666674,
               "failure_rate_ci_95": [
-                0.35399305555555566,
-                0.6041666666666666
+                0.36458333333333337,
+                0.6043402777777777
               ],
               "failure_rate_upper_95": 0.6371570730513874,
               "mean_latency_ms": 148.17206420129483,
               "latency_ci_95": [
-                143.9735403441697,
-                152.30055583700795
+                144.32037082947323,
+                152.63635005420375
               ],
               "mean_benefit_ms": 18.336428729071102,
               "benefit_ci_95": [
-                15.476540791328903,
-                21.196763251634586
+                15.377701060907535,
+                21.103176176566816
               ],
               "downstream_effects": {
                 "demand": {
@@ -2057,8 +2186,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 15.1384183966323,
                   "reduction_ci_95": [
-                    14.920082215792343,
-                    15.32535622768063
+                    14.929780134213773,
+                    15.343773232787155
                   ]
                 },
                 "log_pressure": {
@@ -2079,19 +2208,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.45833333333333337,
               "failure_rate_ci_95": [
-                0.33333333333333337,
-                0.5833333333333334
+                0.3499305555555556,
+                0.5918055555555554
               ],
               "failure_rate_upper_95": 0.61818086108654,
               "mean_latency_ms": 146.89355422773085,
               "latency_ci_95": [
-                142.77394690514834,
-                150.99944340638618
+                143.20131257048666,
+                151.49550140551898
               ],
               "mean_benefit_ms": 19.156394933651654,
               "benefit_ci_95": [
-                16.112817316924477,
-                22.269615015567545
+                15.787532641540983,
+                22.240477827189572
               ],
               "downstream_effects": {
                 "demand": {
@@ -2118,8 +2247,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 16.137440558178504,
                   "reduction_ci_95": [
-                    15.888343942106374,
-                    16.33933424520807
+                    15.907959924269827,
+                    16.3663960359807
                   ]
                 },
                 "log_pressure": {
@@ -2140,19 +2269,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.4375,
               "failure_rate_ci_95": [
-                0.3165625,
-                0.5833333333333334
+                0.3277083333333333,
+                0.5833854166666667
               ],
               "failure_rate_upper_95": 0.5992046491216927,
               "mean_latency_ms": 145.6150442541669,
               "latency_ci_95": [
-                141.5633185840017,
-                150.00001847475096
+                141.91531986442072,
+                150.562163937949
               ],
               "mean_benefit_ms": 19.976361138232203,
               "benefit_ci_95": [
-                16.724043530601417,
-                23.284613472877286
+                15.966329631779079,
+                23.400084689339675
               ],
               "downstream_effects": {
                 "demand": {
@@ -2179,8 +2308,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 17.13646271972471,
                   "reduction_ci_95": [
-                    16.852967806004564,
-                    17.348233497616523
+                    16.871819544818795,
+                    17.39035289509085
                   ]
                 },
                 "log_pressure": {
@@ -2201,19 +2330,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.41666666666666674,
               "failure_rate_ci_95": [
-                0.2916666666666667,
-                0.5752083333333331
+                0.2970833333333334,
+                0.571145833333333
               ],
               "failure_rate_upper_95": 0.5802284371568455,
               "mean_latency_ms": 144.3365342806029,
               "latency_ci_95": [
-                140.38329779648933,
-                149.01414623577259
+                140.57274873687015,
+                149.80544496707782
               ],
               "mean_benefit_ms": 20.796327342812752,
               "benefit_ci_95": [
-                17.101782074874784,
-                24.426814122430873
+                16.33227501468458,
+                24.39851327884384
               ],
               "downstream_effects": {
                 "demand": {
@@ -2240,8 +2369,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 18.135484881270912,
                   "reduction_ci_95": [
-                    17.815166851007966,
-                    18.366857492250176
+                    17.830281419568998,
+                    18.40877718882424
                   ]
                 },
                 "log_pressure": {
@@ -2262,19 +2391,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.39583333333333337,
               "failure_rate_ci_95": [
-                0.2644791666666667,
-                0.5630208333333329
+                0.27072916666666674,
+                0.5697916666666664
               ],
               "failure_rate_upper_95": 0.5612522251919982,
               "mean_latency_ms": 143.05802430703892,
               "latency_ci_95": [
-                138.82266497925625,
-                148.53486530192237
+                139.10410501069578,
+                149.07371651408602
               ],
               "mean_benefit_ms": 21.6162935473933,
               "benefit_ci_95": [
-                17.549182937213526,
-                25.646300378897532
+                16.70963847182199,
+                25.555068364317638
               ],
               "downstream_effects": {
                 "demand": {
@@ -2301,8 +2430,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 19.13450704281712,
                   "reduction_ci_95": [
-                    18.76431894635729,
-                    19.397512102185118
+                    18.802414948668147,
+                    19.430813247802657
                   ]
                 },
                 "log_pressure": {
@@ -2323,19 +2452,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.375,
               "failure_rate_ci_95": [
-                0.22916666666666666,
-                0.5630208333333329
+                0.25,
+                0.5697916666666664
               ],
               "failure_rate_upper_95": 0.5422760132271509,
               "mean_latency_ms": 141.77951433347496,
               "latency_ci_95": [
-                137.32860861864415,
-                147.61966375257728
+                137.42661195881487,
+                148.3028607401336
               ],
               "mean_benefit_ms": 22.43625975197385,
               "benefit_ci_95": [
-                17.89964096282832,
-                26.868087107401298
+                16.952632032093128,
+                26.801704117636493
               ],
               "downstream_effects": {
                 "demand": {
@@ -2362,8 +2491,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 20.133529204363324,
                   "reduction_ci_95": [
-                    19.725459549124082,
-                    20.434181984909614
+                    19.771449130296606,
+                    20.464579657807878
                   ]
                 },
                 "log_pressure": {
@@ -2384,19 +2513,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.3666666666666667,
               "failure_rate_ci_95": [
-                0.22916666666666666,
-                0.5166666666666668
+                0.2415277777777778,
+                0.522361111111111
               ],
               "failure_rate_upper_95": 0.5340628129940086,
               "mean_latency_ms": 141.73912288207018,
               "latency_ci_95": [
-                137.1726494607979,
-                146.9880921480993
+                137.19274686500327,
+                147.07562686049633
               ],
               "mean_benefit_ms": 24.167516326301477,
               "benefit_ci_95": [
-                20.631912964740238,
-                28.03004591209533
+                19.668603171778926,
+                27.547421584737496
               ],
               "downstream_effects": {
                 "demand": {
@@ -2423,8 +2552,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 21.183989759290498,
                   "reduction_ci_95": [
-                    20.850960515481543,
-                    21.435166726141716
+                    20.895211157992705,
+                    21.43731258230208
                   ]
                 },
                 "log_pressure": {
@@ -2445,19 +2574,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.35833333333333334,
               "failure_rate_ci_95": [
-                0.22916666666666666,
-                0.5
+                0.23604166666666668,
+                0.49187499999999984
               ],
               "failure_rate_upper_95": 0.5258496127608662,
               "mean_latency_ms": 141.69873143066542,
               "latency_ci_95": [
-                136.78224659744018,
-                146.54847866214308
+                136.8962210670361,
+                146.45671464563492
               ],
               "mean_benefit_ms": 25.89877290062911,
               "benefit_ci_95": [
-                22.433109396159274,
-                29.41532963012984
+                21.85881220494255,
+                28.934090572622498
               ],
               "downstream_effects": {
                 "demand": {
@@ -2484,8 +2613,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 22.23445031421768,
                   "reduction_ci_95": [
-                    21.975403053245643,
-                    22.459352154076573
+                    21.982479130568933,
+                    22.45618846609241
                   ]
                 },
                 "log_pressure": {
@@ -2506,19 +2635,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.35,
               "failure_rate_ci_95": [
-                0.22479166666666672,
-                0.4791666666666667
+                0.225,
+                0.47916666666666663
               ],
               "failure_rate_upper_95": 0.5176364125277237,
               "mean_latency_ms": 141.65833997926063,
               "latency_ci_95": [
-                136.73900834591805,
-                145.9232064268817
+                136.4575193227955,
+                146.13976103999644
               ],
               "mean_benefit_ms": 27.630029474956743,
               "benefit_ci_95": [
-                24.025462318914652,
-                31.461628971028272
+                23.55408143498878,
+                30.531335439458296
               ],
               "downstream_effects": {
                 "demand": {
@@ -2545,8 +2674,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 23.284910869144856,
                   "reduction_ci_95": [
-                    23.037219238207047,
-                    23.507882357637815
+                    23.037679598783708,
+                    23.49365374555106
                   ]
                 },
                 "log_pressure": {
@@ -2567,19 +2696,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.3416666666666667,
               "failure_rate_ci_95": [
-                0.19156250000000005,
-                0.4791666666666667
+                0.20833333333333334,
+                0.4585416666666665
               ],
               "failure_rate_upper_95": 0.5094232122945814,
               "mean_latency_ms": 141.61794852785587,
               "latency_ci_95": [
-                135.68152598073735,
-                145.92041241712755
+                135.54452641602907,
+                146.06400565930903
               ],
               "mean_benefit_ms": 29.36128604928437,
               "benefit_ci_95": [
-                25.05352231002138,
-                33.537867402322284
+                24.539046310757037,
+                32.75469361155113
               ],
               "downstream_effects": {
                 "demand": {
@@ -2606,8 +2735,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 24.335371424072033,
                   "reduction_ci_95": [
-                    24.075251888582176,
-                    24.585788147680482
+                    24.075227961115353,
+                    24.589368618141926
                   ]
                 },
                 "log_pressure": {
@@ -2628,19 +2757,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.3333333333333333,
               "failure_rate_ci_95": [
-                0.16666666666666666,
-                0.4588541666666662
+                0.1875,
+                0.4583333333333333
               ],
               "failure_rate_upper_95": 0.501210012061439,
               "mean_latency_ms": 141.5775570764511,
               "latency_ci_95": [
-                135.24036104603903,
-                145.9113773353067
+                134.50992663562994,
+                146.06400565930903
               ],
               "mean_benefit_ms": 31.092542623612,
               "benefit_ci_95": [
-                25.763649300516064,
-                35.93240186604722
+                25.418899323271443,
+                35.48990746306241
               ],
               "downstream_effects": {
                 "demand": {
@@ -2667,8 +2796,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 25.38583197899921,
                   "reduction_ci_95": [
-                    25.109434445824753,
-                    25.663916363287633
+                    25.07682551344537,
+                    25.690801000206527
                   ]
                 },
                 "log_pressure": {
@@ -2687,21 +2816,21 @@
               "source": "predicted",
               "is_observed_dose": false,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.2749999999999999,
+              "failure_rate": 0.30208333333333326,
               "failure_rate_ci_95": [
-                0.1333333333333333,
-                0.3916666666666666
+                0.17695312500000002,
+                0.4063802083333332
               ],
-              "failure_rate_upper_95": 0.4343379955795771,
-              "mean_latency_ms": 139.7722013107971,
+              "failure_rate_upper_95": 0.46852758710612663,
+              "mean_latency_ms": 139.1782002409539,
               "latency_ci_95": [
-                134.020137220523,
-                143.6573719560136
+                133.32016359409013,
+                143.0025600195374
               ],
-              "mean_benefit_ms": 31.69527580015411,
+              "mean_benefit_ms": 31.56759034225591,
               "benefit_ci_95": [
-                27.14060981495667,
-                36.024915820507545
+                27.292454282425897,
+                35.512459567531124
               ],
               "downstream_effects": {
                 "demand": {
@@ -2726,10 +2855,10 @@
                   ]
                 },
                 "worker_pressure": {
-                  "predicted_reduction": 26.321695103015053,
+                  "predicted_reduction": 26.29338829887111,
                   "reduction_ci_95": [
-                    26.081117026650286,
-                    26.5697393196741
+                    26.044541678270253,
+                    26.564825619473844
                   ]
                 },
                 "log_pressure": {
@@ -2748,21 +2877,21 @@
               "source": "predicted",
               "is_observed_dose": false,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.21666666666666654,
+              "failure_rate": 0.27083333333333326,
               "failure_rate_ci_95": [
-                0.09999999999999992,
-                0.3041666666666665
+                0.16666666666666655,
+                0.3752604166666664
               ],
-              "failure_rate_upper_95": 0.36746597909771517,
-              "mean_latency_ms": 137.96684554514312,
+              "failure_rate_upper_95": 0.43584516215081426,
+              "mean_latency_ms": 136.77884340545677,
               "latency_ci_95": [
-                133.12416273209533,
-                141.30048039212951
+                132.26418635460564,
+                140.8064277187555
               ],
-              "mean_benefit_ms": 32.298008976696224,
+              "mean_benefit_ms": 32.04263806089982,
               "benefit_ci_95": [
-                28.4194338588209,
-                36.61965457613403
+                28.17178339397074,
+                35.54667472230865
               ],
               "downstream_effects": {
                 "demand": {
@@ -2787,10 +2916,10 @@
                   ]
                 },
                 "worker_pressure": {
-                  "predicted_reduction": 27.257558227030895,
+                  "predicted_reduction": 27.200944618743016,
                   "reduction_ci_95": [
-                    27.020908095872826,
-                    27.471778371547774
+                    26.915469140260065,
+                    27.488904995706044
                   ]
                 },
                 "log_pressure": {
@@ -2809,21 +2938,21 @@
               "source": "predicted",
               "is_observed_dose": false,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.15833333333333313,
+              "failure_rate": 0.2395833333333332,
               "failure_rate_ci_95": [
-                0.07479166666666667,
-                0.23333333333333314
+                0.1247395833333331,
+                0.3490885416666665
               ],
-              "failure_rate_upper_95": 0.30059396261585325,
-              "mean_latency_ms": 136.16148977948913,
+              "failure_rate_upper_95": 0.4031627371955019,
+              "mean_latency_ms": 134.3794865699596,
               "latency_ci_95": [
-                131.22007593032887,
-                140.10193803497606
+                130.17720805980812,
+                139.07823773374975
               ],
-              "mean_benefit_ms": 32.90074215323833,
+              "mean_benefit_ms": 32.51768577954373,
               "benefit_ci_95": [
-                28.826084861789774,
-                37.72204648205125
+                28.87830969651394,
+                35.92888581653502
               ],
               "downstream_effects": {
                 "demand": {
@@ -2848,10 +2977,10 @@
                   ]
                 },
                 "worker_pressure": {
-                  "predicted_reduction": 28.193421351046737,
+                  "predicted_reduction": 28.108500938614917,
                   "reduction_ci_95": [
-                    27.916290076183657,
-                    28.44018815388365
+                    27.717654684496814,
+                    28.462995048467025
                   ]
                 },
                 "log_pressure": {
@@ -2868,23 +2997,23 @@
               "dose": 0.29,
               "dose_percent": 29.0,
               "source": "predicted",
-              "is_observed_dose": false,
+              "is_observed_dose": true,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.10000000000000006,
+              "failure_rate": 0.20833333333333334,
               "failure_rate_ci_95": [
-                0.04166666666666671,
-                0.1792013888888889
+                0.08281250000000018,
+                0.3333333333333333
               ],
-              "failure_rate_upper_95": 0.23372194613399166,
-              "mean_latency_ms": 134.35613401383515,
+              "failure_rate_upper_95": 0.3704803122401897,
+              "mean_latency_ms": 131.98012973446245,
               "latency_ci_95": [
-                128.61694503878414,
-                139.4376882288865
+                126.61309143883405,
+                138.21556859910913
               ],
-              "mean_benefit_ms": 33.50347532978044,
+              "mean_benefit_ms": 32.99273349818764,
               "benefit_ci_95": [
-                29.24843811494344,
-                38.920487828924266
+                29.079211890674433,
+                36.96793932342553
               ],
               "downstream_effects": {
                 "demand": {
@@ -2909,10 +3038,10 @@
                   ]
                 },
                 "worker_pressure": {
-                  "predicted_reduction": 29.129284475062573,
+                  "predicted_reduction": 29.016057258486814,
                   "reduction_ci_95": [
-                    28.814244778077224,
-                    29.438869581141834
+                    28.487612541997784,
+                    29.489493188542998
                   ]
                 },
                 "log_pressure": {
@@ -2937,15 +3066,15 @@
                 0.125
               ],
               "failure_rate_upper_95": 0.16684992965212972,
-              "mean_latency_ms": 132.55077824818116,
+              "mean_latency_ms": 131.98012973446245,
               "latency_ci_95": [
-                125.66763719079493,
-                138.77679951865164
+                125.58456842109798,
+                136.5116133407278
               ],
               "mean_benefit_ms": 34.10620850632255,
               "benefit_ci_95": [
-                29.589405026499644,
-                40.46258315011677
+                30.219344539541453,
+                40.207845157720385
               ],
               "downstream_effects": {
                 "demand": {
@@ -2972,8 +3101,8 @@
                 "worker_pressure": {
                   "predicted_reduction": 30.065147599078415,
                   "reduction_ci_95": [
-                    29.679295196863904,
-                    30.46557285836946
+                    29.68655146166859,
+                    30.427654592771287
                   ]
                 },
                 "log_pressure": {
@@ -2996,18 +3125,18 @@
             "failure_rate": 0.6333333333333333,
             "failure_rate_ci_95": [
               0.5,
-              0.7708333333333334
+              0.7833333333333332
             ],
             "failure_rate_upper_95": 0.773279224089323,
             "mean_latency_ms": 158.35337347260167,
             "latency_ci_95": [
-              152.89636367179617,
-              162.93166880621817
+              152.99650861088332,
+              163.25735529141858
             ],
             "mean_benefit_ms": 9.150770607367775,
             "benefit_ci_95": [
-              7.561034602913831,
-              10.865738335366654
+              7.6310542824566285,
+              10.618031405773447
             ],
             "downstream_effects": {
               "demand": {
@@ -3034,8 +3163,8 @@
               "worker_pressure": {
                 "predicted_reduction": 7.074445146938411,
                 "reduction_ci_95": [
-                  6.981419013159249,
-                  7.170250326681918
+                  6.980138632755269,
+                  7.183098217792404
                 ]
               },
               "log_pressure": {
@@ -3073,52 +3202,33 @@
         "candidate_knobs_evaluated": [
           "workers"
         ],
+        "locked_candidate": {
+          "knob": "workers",
+          "dose": 0.3,
+          "role": "locked_final_validation"
+        },
         "independent_validation": [
-          {
-            "knob": "workers",
-            "dose": 0.29,
-            "dose_percent": 29.0,
-            "role": "candidate",
-            "source": "validated",
-            "n": 24,
-            "batches": 1,
-            "cost": 1.4,
-            "failures": 5,
-            "observed_failure_rate": 0.20833333333333334,
-            "wilson_ci_95": [
-              0.09244825352851857,
-              0.40470453253188665
-            ],
-            "wilson_upper_95": 0.3704803122401897,
-            "observed_mean_latency_ms": 131.40948122074374,
-            "observed_benefit_ms": 32.99273349818764,
-            "predicted_failure_rate": 0.10000000000000006,
-            "predicted_ci_95": [
-              0.04166666666666671,
-              0.1792013888888889
-            ],
-            "matches_prediction": true,
-            "mismatch_detected": false,
-            "passed_risk_target": false
-          },
           {
             "knob": "workers",
             "dose": 0.3,
             "dose_percent": 30.0,
-            "role": "fallback_larger",
+            "role": "locked_final_validation",
             "source": "validated",
-            "n": 24,
-            "batches": 1,
-            "cost": 1.4,
-            "failures": 0,
-            "observed_failure_rate": 0.0,
+            "locked": true,
+            "n": 48,
+            "batches": 2,
+            "target_batches": 2,
+            "cost": 2.8,
+            "failures": 2,
+            "observed_failure_rate": 0.041666666666666664,
+            "exact_binomial_upper_95": 0.12541440447448027,
             "wilson_ci_95": [
-              1.3877787807814457e-17,
-              0.13797620467498017
+              0.011501893489386572,
+              0.13975655870455445
             ],
-            "wilson_upper_95": 0.10131018148894873,
-            "observed_mean_latency_ms": 121.28785161916237,
-            "observed_benefit_ms": 39.50752901636836,
+            "wilson_upper_95": 0.11835929936466827,
+            "observed_mean_latency_ms": 125.84003147621148,
+            "observed_benefit_ms": 37.98518523094603,
             "predicted_failure_rate": 0.041666666666666664,
             "predicted_ci_95": [
               0.0,
@@ -3134,24 +3244,36 @@
           "dose": 0.3,
           "dose_percent": 30.0,
           "optimality_claim": "smallest_validated_among_evaluated",
-          "optimality_note": "Smallest validated dose among evaluated candidates; not an exhaustive proof of global optimality.",
-          "validated_failure_rate": 0.0,
-          "validated_wilson_upper_95": 0.10131018148894873,
-          "validated_mean_latency_ms": 121.28785161916237,
+          "optimality_note": "Smallest supported grid candidate validated on a locked independent batch; not an exhaustive proof of global optimality.",
+          "validated_failure_rate": 0.041666666666666664,
+          "validated_exact_binomial_upper_95": 0.12541440447448027,
+          "validated_wilson_upper_95": 0.11835929936466827,
+          "validated_mean_latency_ms": 125.84003147621148,
+          "final_validation_n": 48,
+          "final_validation_batches": 2,
           "baseline_failure_rate": 0.9166666666666666,
-          "risk_reduction_pp": 91.6667,
-          "cost_per_trial": 1.4
+          "risk_reduction_pp": 87.5,
+          "cost_per_trial": 1.4,
+          "forced_without_abstention": false
         },
         "abstained": false,
         "abstention_reasons": []
       },
       "budget_accounting": {
         "discovery_cost": 8.799999999999999,
-        "dose_response_cost": 7.0,
+        "discovery_batches": 8,
+        "discovery_replicas": 192,
+        "dose_response_cost": 8.4,
+        "dose_response_batches": 6,
+        "dose_response_replicas": 144,
         "validation_cost": 2.8,
-        "total_cost": 18.599999999999998,
-        "total_experiments": 15,
-        "budget_remaining": 6.400000000000002
+        "validation_batches": 2,
+        "validation_replicas": 48,
+        "total_cost": 20.0,
+        "total_batches": 16,
+        "total_replicas": 384,
+        "total_experiments": 16,
+        "budget_remaining": 5.0
       },
       "timeline": [
         {
@@ -3688,8 +3810,8 @@
         },
         {
           "step_index": 14,
-          "stage": "validation",
-          "role": "candidate",
+          "stage": "dose_response",
+          "role": "refinement_probe",
           "knob": "workers",
           "dose": 0.29,
           "cost": 1.4,
@@ -3700,8 +3822,8 @@
         },
         {
           "step_index": 15,
-          "stage": "validation",
-          "role": "fallback_larger",
+          "stage": "final_validation",
+          "role": "locked_final_validation_batch_1",
           "knob": "workers",
           "dose": 0.3,
           "cost": 1.4,
@@ -3709,6 +3831,18 @@
           "observed_failure_rate": 0.0,
           "observed_mean_latency_ms": 121.28785161916237,
           "mean_benefit_ms": 39.50752901636836
+        },
+        {
+          "step_index": 16,
+          "stage": "final_validation",
+          "role": "locked_final_validation_batch_2",
+          "knob": "workers",
+          "dose": 0.3,
+          "cost": 1.4,
+          "n": 24,
+          "observed_failure_rate": 0.08333333333333333,
+          "observed_mean_latency_ms": 130.39221133326058,
+          "mean_benefit_ms": 36.46284144552371
         }
       ]
     },
@@ -3888,12 +4022,61 @@
         "posterior_probability": 0.7307566933186916,
         "entropy_final": 0.966946863469156
       },
+      "discovery_confidence": {
+        "status": "uncertain",
+        "joint_posterior_probability": 0.7307566933186916,
+        "posterior_threshold": 0.9,
+        "active_hypothesis": [
+          "logging"
+        ],
+        "marginal_inclusion": {
+          "cache": 0.10953934472795834,
+          "database": 0.08087847214046798,
+          "workers": 0.10713637864396981,
+          "logging": 0.9999999999988346
+        },
+        "model_mismatch_warning": false
+      },
+      "intervention_effectiveness": {
+        "validated": true,
+        "abstained": false,
+        "abstention_reasons": [],
+        "locked_candidate": {
+          "knob": "logging",
+          "dose": 0.3,
+          "role": "locked_final_validation"
+        },
+        "recommended_intervention": {
+          "knob": "logging",
+          "dose": 0.3,
+          "dose_percent": 30.0,
+          "optimality_claim": "smallest_validated_among_evaluated",
+          "optimality_note": "Smallest supported grid candidate validated on a locked independent batch; not an exhaustive proof of global optimality.",
+          "validated_failure_rate": 0.041666666666666664,
+          "validated_exact_binomial_upper_95": 0.12541440447448027,
+          "validated_wilson_upper_95": 0.11835929936466827,
+          "validated_mean_latency_ms": 125.84003147621148,
+          "final_validation_n": 48,
+          "final_validation_batches": 2,
+          "baseline_failure_rate": 0.9166666666666666,
+          "risk_reduction_pp": 87.5,
+          "cost_per_trial": 0.7,
+          "forced_without_abstention": false
+        },
+        "final_validation_n": 48,
+        "final_validation_batches": 2,
+        "final_validation_failures": 2,
+        "exact_binomial_upper_95": 0.12541440447448027,
+        "wilson_upper_95": 0.11835929936466827,
+        "target_risk": 0.15
+      },
       "discovery": {
         "status": "uncertain",
         "stopping_reason": "max_experiments_reached",
         "model_mismatch_warning": false,
         "experiment_count": 8,
         "experiment_cost": 10.9,
+        "replicas": 192,
         "steps": [
           {
             "step_index": 1,
@@ -4382,6 +4565,7 @@
             0.1,
             0.2,
             0.25,
+            0.29,
             0.3
           ],
           "monotone_supported": true,
@@ -4389,10 +4573,10 @@
           "non_monotone_risk_detected": false,
           "mismatch_warning": false,
           "mismatch_details": {
-            "linear_beta_at_020_ms": 24.13133638551165,
-            "linear_lack_of_fit_chi2": 2.647889494832334,
-            "linear_lack_of_fit_p": 0.6183635762131471,
-            "max_linear_residual_z": 1.3733538563798342,
+            "linear_beta_at_020_ms": 23.759837535340885,
+            "linear_lack_of_fit_chi2": 3.017017889902811,
+            "linear_lack_of_fit_p": 0.6973620330488611,
+            "max_linear_residual_z": 1.4908609830208779,
             "non_monotone_risk_pairs": []
           },
           "observed_outcomes": [
@@ -4793,6 +4977,85 @@
             },
             {
               "knob": "logging",
+              "dose": 0.29,
+              "dose_percent": 29.0,
+              "source": "observed",
+              "n": 24,
+              "cost": 0.7,
+              "failures": 5,
+              "failure_rate": 0.20833333333333334,
+              "failure_rate_ci_95": [
+                0.09244825352851857,
+                0.40470453253188665
+              ],
+              "failure_rate_upper_95": 0.3704803122401897,
+              "mean_latency_ms": 131.40948122074374,
+              "latency_se_ms": 4.208008723515593,
+              "latency_ci_95": [
+                122.70455195013346,
+                140.11441049135402
+              ],
+              "mean_benefit_ms": 32.99273349818764,
+              "benefit_se_ms": 2.8100181157667596,
+              "benefit_ci_95": [
+                27.17976813759134,
+                38.80569885878394
+              ],
+              "downstream_effects": {
+                "demand": {
+                  "control_mean": 100.13394550409873,
+                  "treated_mean": 100.13394550409873,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "cache_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 100.05536985685109,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "db_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 100.05536985685109,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "worker_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 100.05536985685109,
+                  "mean_reduction": 0.0,
+                  "se_reduction": 0.0,
+                  "reduction_ci_95": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "log_pressure": {
+                  "control_mean": 100.05536985685109,
+                  "treated_mean": 71.03931259836428,
+                  "mean_reduction": 29.016057258486814,
+                  "se_reduction": 0.2741182090484048,
+                  "reduction_ci_95": [
+                    28.449000539184393,
+                    29.583113977789235
+                  ]
+                }
+              }
+            },
+            {
+              "knob": "logging",
               "dose": 0.3,
               "dose_percent": 30.0,
               "source": "observed",
@@ -4882,18 +5145,18 @@
               "failure_rate": 0.8666666666666666,
               "failure_rate_ci_95": [
                 0.7666666666666666,
-                0.9502083333333331
+                0.9500000000000001
               ],
               "failure_rate_upper_95": 0.9416666666666667,
               "mean_latency_ms": 164.68385815574192,
               "latency_ci_95": [
-                161.20818054117166,
-                168.50130820895313
+                161.14672980305392,
+                168.44694134959
               ],
               "mean_benefit_ms": 1.152043841633477,
               "benefit_ci_95": [
-                0.8016207013752232,
-                1.4912617151087544
+                0.7984042811170232,
+                1.4743320931610215
               ],
               "downstream_effects": {
                 "demand": {
@@ -4927,8 +5190,8 @@
                 "log_pressure": {
                   "predicted_reduction": 1.0057073704592994,
                   "reduction_ci_95": [
-                    0.9867613361989088,
-                    1.0283817824245691
+                    0.9828357707665792,
+                    1.028510252950934
                   ]
                 }
               }
@@ -4942,19 +5205,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.8166666666666667,
               "failure_rate_ci_95": [
-                0.725,
-                0.9166666666666666
+                0.7250000000000001,
+                0.9085416666666666
               ],
-              "failure_rate_upper_95": 0.9083333333333333,
+              "failure_rate_upper_95": 0.9035267474113692,
               "mean_latency_ms": 163.73269688553802,
               "latency_ci_95": [
-                160.0602135168395,
-                168.1285250833448
+                159.93215609041633,
+                168.1294073970402
               ],
               "mean_benefit_ms": 2.304087683266954,
               "benefit_ci_95": [
-                1.6032414027504465,
-                2.9825234302175088
+                1.5968085622340464,
+                2.948664186322043
               ],
               "downstream_effects": {
                 "demand": {
@@ -4988,8 +5251,8 @@
                 "log_pressure": {
                   "predicted_reduction": 2.0114147409185987,
                   "reduction_ci_95": [
-                    1.9735226723978176,
-                    2.0567635648491382
+                    1.9656715415331585,
+                    2.057020505901868
                   ]
                 }
               }
@@ -5003,19 +5266,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.7666666666666666,
               "failure_rate_ci_95": [
-                0.6666666666666667,
-                0.8833333333333334
+                0.6583333333333333,
+                0.8833333333333333
               ],
               "failure_rate_upper_95": 0.875,
               "mean_latency_ms": 162.78153561533415,
               "latency_ci_95": [
-                158.41635299606907,
-                167.7842530924632
+                158.17636285840976,
+                168.091203496772
               ],
               "mean_benefit_ms": 3.456131524900431,
               "benefit_ci_95": [
-                2.4048621041256695,
-                4.4737851453262625
+                2.39521284335107,
+                4.4229962794830655
               ],
               "downstream_effects": {
                 "demand": {
@@ -5049,8 +5312,8 @@
                 "log_pressure": {
                   "predicted_reduction": 3.017122111377898,
                   "reduction_ci_95": [
-                    2.9602840085967266,
-                    3.0851453472737074
+                    2.948507312299738,
+                    3.0855307588528023
                   ]
                 }
               }
@@ -5064,19 +5327,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.7166666666666666,
               "failure_rate_ci_95": [
-                0.5916666666666668,
+                0.5916666666666667,
                 0.8583333333333334
               ],
-              "failure_rate_upper_95": 0.842083333333333,
+              "failure_rate_upper_95": 0.85,
               "mean_latency_ms": 161.83037434513025,
               "latency_ci_95": [
-                156.1415978850917,
-                167.5860648171853
+                156.09431890462645,
+                168.0144603922695
               ],
               "mean_benefit_ms": 4.608175366533908,
               "benefit_ci_95": [
-                3.206482805500893,
-                5.9650468604350175
+                3.193617124468093,
+                5.897328372644086
               ],
               "downstream_effects": {
                 "demand": {
@@ -5110,8 +5373,8 @@
                 "log_pressure": {
                   "predicted_reduction": 4.0228294818371975,
                   "reduction_ci_95": [
-                    3.9470453447956353,
-                    4.1135271296982765
+                    3.931343083066317,
+                    4.114041011803736
                   ]
                 }
               }
@@ -5125,19 +5388,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.6666666666666666,
               "failure_rate_ci_95": [
-                0.5208333333333334,
+                0.5,
                 0.8333333333333334
               ],
               "failure_rate_upper_95": 0.8333333333333334,
               "mean_latency_ms": 160.87921307492635,
               "latency_ci_95": [
-                153.5857166704923,
-                167.5860648171853
+                153.8021909624762,
+                168.0144603922695
               ],
               "mean_benefit_ms": 5.760219208167386,
               "benefit_ci_95": [
-                4.0081035068761155,
-                7.456308575543772
+                3.992021405585117,
+                7.371660465805109
               ],
               "downstream_effects": {
                 "demand": {
@@ -5171,8 +5434,8 @@
                 "log_pressure": {
                   "predicted_reduction": 5.028536852296497,
                   "reduction_ci_95": [
-                    4.933806680994544,
-                    5.141908912122846
+                    4.9141788538328965,
+                    5.142551264754671
                   ]
                 }
               }
@@ -5186,19 +5449,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.65,
               "failure_rate_ci_95": [
-                0.508125,
-                0.8
+                0.5,
+                0.8002083333333332
               ],
               "failure_rate_upper_95": 0.7870262544938895,
               "mean_latency_ms": 159.61629327376403,
               "latency_ci_95": [
-                153.50110958092543,
-                165.26186991950308
+                153.61202083349679,
+                165.32100072882747
               ],
               "mean_benefit_ms": 7.455494907767579,
               "benefit_ci_95": [
-                5.8831430941884495,
-                9.005810308619301
+                5.933083124107824,
+                8.982247816924982
               ],
               "downstream_effects": {
                 "demand": {
@@ -5232,8 +5495,8 @@
                 "log_pressure": {
                   "predicted_reduction": 6.051490999617453,
                   "reduction_ci_95": [
-                    5.9654882290874145,
-                    6.151477263106891
+                    5.949896078002603,
+                    6.144664968547835
                   ]
                 }
               }
@@ -5248,18 +5511,18 @@
               "failure_rate": 0.6333333333333333,
               "failure_rate_ci_95": [
                 0.5,
-                0.7708333333333334
+                0.7833333333333332
               ],
               "failure_rate_upper_95": 0.773279224089323,
               "mean_latency_ms": 158.35337347260167,
               "latency_ci_95": [
-                152.9633169899978,
-                162.93166880621817
+                153.17407894366173,
+                163.25735529141858
               ],
               "mean_benefit_ms": 9.150770607367775,
               "benefit_ci_95": [
-                7.561034602913831,
-                10.865738335366654
+                7.6310542824566285,
+                10.7416149094925
               ],
               "downstream_effects": {
                 "demand": {
@@ -5293,8 +5556,8 @@
                 "log_pressure": {
                   "predicted_reduction": 7.074445146938411,
                   "reduction_ci_95": [
-                    6.981419013159249,
-                    7.170250326681918
+                    6.980138632755269,
+                    7.183098217792404
                   ]
                 }
               }
@@ -5308,19 +5571,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.6166666666666667,
               "failure_rate_ci_95": [
-                0.4664583333333334,
-                0.75
+                0.47500000000000003,
+                0.7583333333333333
               ],
               "failure_rate_upper_95": 0.7595321936847567,
               "mean_latency_ms": 157.09045367143935,
               "latency_ci_95": [
-                151.90543330364892,
-                161.6307377586744
+                152.08553326121606,
+                161.75957954729478
               ],
               "mean_benefit_ms": 10.846046306967969,
               "benefit_ci_95": [
-                9.015268414251011,
-                12.90793648288885
+                9.003933403310501,
+                12.99095312834066
               ],
               "downstream_effects": {
                 "demand": {
@@ -5354,8 +5617,8 @@
                 "log_pressure": {
                   "predicted_reduction": 8.097399294259366,
                   "reduction_ci_95": [
-                    7.992237809800719,
-                    8.217383473372871
+                    7.984244375584048,
+                    8.231569991808176
                   ]
                 }
               }
@@ -5369,19 +5632,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.6000000000000001,
               "failure_rate_ci_95": [
-                0.4331250000000001,
-                0.75
+                0.45812500000000006,
+                0.7416666666666667
               ],
               "failure_rate_upper_95": 0.7457851632801902,
               "mean_latency_ms": 155.827533870277,
               "latency_ci_95": [
-                150.3296474572492,
-                161.04359019173103
+                150.06762744612647,
+                160.81995338976543
               ],
               "mean_benefit_ms": 12.541322006568162,
               "benefit_ci_95": [
-                10.291458835070372,
-                15.128543980963656
+                10.109403197160056,
+                15.183173619752683
               ],
               "downstream_effects": {
                 "demand": {
@@ -5415,8 +5678,8 @@
                 "log_pressure": {
                   "predicted_reduction": 9.120353441580322,
                   "reduction_ci_95": [
-                    8.974459166518132,
-                    9.273950214710059
+                    8.975884189846346,
+                    9.280407012742508
                   ]
                 }
               }
@@ -5430,19 +5693,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5833333333333334,
               "failure_rate_ci_95": [
-                0.375,
-                0.75
+                0.4166666666666667,
+                0.7083333333333334
               ],
               "failure_rate_upper_95": 0.7320381328756237,
               "mean_latency_ms": 154.56461406911467,
               "latency_ci_95": [
-                147.7567805938979,
-                160.3973370534686
+                148.17088771345232,
+                159.7512873511416
               ],
               "mean_benefit_ms": 14.236597706168359,
               "benefit_ci_95": [
-                11.418655546601707,
-                17.303173259855154
+                11.251531266117091,
+                17.639861530013455
               ],
               "downstream_effects": {
                 "demand": {
@@ -5476,8 +5739,8 @@
                 "log_pressure": {
                   "predicted_reduction": 10.14330758890128,
                   "reduction_ci_95": [
-                    9.959655488589085,
-                    10.34043725443442
+                    9.960116056293884,
+                    10.34078746300507
                   ]
                 }
               }
@@ -5491,19 +5754,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5583333333333333,
               "failure_rate_ci_95": [
-                0.37494791666666666,
-                0.7125520833333333
+                0.4041666666666667,
+                0.6875520833333333
               ],
               "failure_rate_upper_95": 0.7089553207942052,
               "mean_latency_ms": 153.28785406044358,
               "latency_ci_95": [
-                147.37086750180904,
-                158.8687738113344
+                147.51539432678237,
+                158.11832115503228
               ],
               "mean_benefit_ms": 15.137951527357428,
               "benefit_ci_95": [
-                12.452224096412968,
-                18.097895968097813
+                12.52499381007916,
+                18.213206472481062
               ],
               "downstream_effects": {
                 "demand": {
@@ -5537,8 +5800,8 @@
                 "log_pressure": {
                   "predicted_reduction": 11.171170844030085,
                   "reduction_ci_95": [
-                    11.006593553558721,
-                    11.345543531447237
+                    11.006855144619031,
+                    11.356060771419882
                   ]
                 }
               }
@@ -5552,19 +5815,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5333333333333334,
               "failure_rate_ci_95": [
-                0.3748958333333334,
-                0.6791666666666667
+                0.39583333333333337,
+                0.6585416666666666
               ],
               "failure_rate_upper_95": 0.6858725087127868,
               "mean_latency_ms": 152.01109405177246,
               "latency_ci_95": [
-                146.68892616853128,
-                157.23009374064372
+                147.05084328222776,
+                156.79489491296465
               ],
               "mean_benefit_ms": 16.0393053485465,
               "benefit_ci_95": [
-                13.5986606748328,
-                19.091156216201774
+                13.657799761667748,
+                18.99450642067955
               ],
               "downstream_effects": {
                 "demand": {
@@ -5598,8 +5861,8 @@
                 "log_pressure": {
                   "predicted_reduction": 12.19903409915889,
                   "reduction_ci_95": [
-                    12.031817341480645,
-                    12.368561074599835
+                    12.034725776574923,
+                    12.38697661150658
                   ]
                 }
               }
@@ -5613,19 +5876,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.5083333333333333,
               "failure_rate_ci_95": [
-                0.37281250000000005,
-                0.64375
+                0.3852604166666667,
+                0.6333333333333333
               ],
               "failure_rate_upper_95": 0.6627896966313683,
               "mean_latency_ms": 150.73433404310137,
               "latency_ci_95": [
-                145.87840934162918,
-                155.83946293435542
+                146.26033208699445,
+                155.46628464300903
               ],
               "mean_benefit_ms": 16.940659169735568,
               "benefit_ci_95": [
-                14.553120104444814,
-                19.92696240244622
+                14.299560465565342,
+                19.886171214234245
               ],
               "downstream_effects": {
                 "demand": {
@@ -5659,8 +5922,8 @@
                 "log_pressure": {
                   "predicted_reduction": 13.226897354287697,
                   "reduction_ci_95": [
-                    13.049064556381266,
-                    13.400818383099933
+                    13.050567085391902,
+                    13.42140785368308
                   ]
                 }
               }
@@ -5674,19 +5937,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.48333333333333334,
               "failure_rate_ci_95": [
-                0.3666666666666667,
-                0.6083333333333333
+                0.3747916666666667,
+                0.5959374999999998
               ],
               "failure_rate_upper_95": 0.6397068845499498,
               "mean_latency_ms": 149.45757403443025,
               "latency_ci_95": [
-                144.73552282899246,
-                154.55491756546212
+                145.326760674056,
+                153.9801122187389
               ],
               "mean_benefit_ms": 17.84201299092464,
               "benefit_ci_95": [
-                15.174915738204177,
-                21.00377936659699
+                15.060961687945122,
+                20.707594925599384
               ],
               "downstream_effects": {
                 "demand": {
@@ -5720,8 +5983,8 @@
                 "log_pressure": {
                   "predicted_reduction": 14.254760609416504,
                   "reduction_ci_95": [
-                    14.062687773119022,
-                    14.44374000281818
+                    14.067711548870031,
+                    14.457122508345076
                   ]
                 }
               }
@@ -5736,18 +5999,18 @@
               "failure_rate": 0.45833333333333337,
               "failure_rate_ci_95": [
                 0.3541666666666667,
-                0.5833333333333334
+                0.5729166666666667
               ],
               "failure_rate_upper_95": 0.6166240724685313,
               "mean_latency_ms": 148.18081402575916,
               "latency_ci_95": [
-                143.3955990903051,
-                153.52739334859703
+                144.30477106655965,
+                153.1774965045225
               ],
               "mean_benefit_ms": 18.74336681211371,
               "benefit_ci_95": [
-                15.79820206515616,
-                21.799778896824783
+                15.728270187764828,
+                21.7629613811525
               ],
               "downstream_effects": {
                 "demand": {
@@ -5781,8 +6044,8 @@
                 "log_pressure": {
                   "predicted_reduction": 15.282623864545307,
                   "reduction_ci_95": [
-                    15.064467000541175,
-                    15.484471947919069
+                    15.061058058679214,
+                    15.506595610705455
                   ]
                 }
               }
@@ -5797,18 +6060,18 @@
               "failure_rate": 0.43333333333333335,
               "failure_rate_ci_95": [
                 0.33333333333333337,
-                0.5585416666666665
+                0.55
               ],
               "failure_rate_upper_95": 0.5935412603871129,
               "mean_latency_ms": 146.90405401708807,
               "latency_ci_95": [
-                142.33873616742025,
-                152.59454264151097
+                143.0800019669029,
+                152.2110116205201
               ],
               "mean_benefit_ms": 19.64472063330278,
               "benefit_ci_95": [
-                16.43427330983543,
-                23.164558344729873
+                16.302664322029237,
+                22.933289481443182
               ],
               "downstream_effects": {
                 "demand": {
@@ -5842,8 +6105,8 @@
                 "log_pressure": {
                   "predicted_reduction": 16.310487119674114,
                   "reduction_ci_95": [
-                    16.055558378801884,
-                    16.531840708127735
+                    16.06054170392572,
+                    16.544950675467383
                   ]
                 }
               }
@@ -5857,19 +6120,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.4083333333333333,
               "failure_rate_ci_95": [
-                0.30833333333333335,
-                0.5541666666666667
+                0.31244791666666666,
+                0.5375
               ],
               "failure_rate_upper_95": 0.5704584483056944,
               "mean_latency_ms": 145.62729400841695,
               "latency_ci_95": [
-                140.94515753111912,
-                152.06563632840445
+                141.53062486705085,
+                151.71833123196845
               ],
               "mean_benefit_ms": 20.54607445449185,
               "benefit_ci_95": [
-                16.86044852788967,
-                24.595075916239136
+                16.854902272664077,
+                24.035929874824326
               ],
               "downstream_effects": {
                 "demand": {
@@ -5903,8 +6166,8 @@
                 "log_pressure": {
                   "predicted_reduction": 17.33835037480292,
                   "reduction_ci_95": [
-                    17.04488419441796,
-                    17.598011169960223
+                    17.042114058366465,
+                    17.594179483791418
                   ]
                 }
               }
@@ -5918,19 +6181,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.38333333333333336,
               "failure_rate_ci_95": [
-                0.2750000000000001,
-                0.5499999999999999
+                0.28333333333333344,
+                0.5250694444444444
               ],
               "failure_rate_upper_95": 0.547375636224276,
               "mean_latency_ms": 144.35053399974586,
               "latency_ci_95": [
-                139.55013880403288,
-                151.589308842195
+                140.1197445154857,
+                151.39435846240275
               ],
               "mean_benefit_ms": 21.44742827568092,
               "benefit_ci_95": [
-                17.417156459900372,
-                26.067958332718607
+                17.4930834255491,
+                25.154067983283415
               ],
               "downstream_effects": {
                 "demand": {
@@ -5964,8 +6227,8 @@
                 "log_pressure": {
                   "predicted_reduction": 18.366213629931725,
                   "reduction_ci_95": [
-                    18.042183528958518,
-                    18.64762085664581
+                    18.01835508463036,
+                    18.64735381160224
                   ]
                 }
               }
@@ -5979,19 +6242,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.35833333333333334,
               "failure_rate_ci_95": [
-                0.2416666666666667,
-                0.5458333333333333
+                0.24989583333333343,
+                0.5125520833333332
               ],
               "failure_rate_upper_95": 0.5242928241428575,
               "mean_latency_ms": 143.07377399107475,
               "latency_ci_95": [
-                137.869655136619,
-                150.95192155708793
+                138.4527714074266,
+                150.73220702581148
               ],
               "mean_benefit_ms": 22.34878209686999,
               "benefit_ci_95": [
-                17.8129039087928,
-                27.554019144162414
+                17.998300927519153,
+                26.5482050780344
               ],
               "downstream_effects": {
                 "demand": {
@@ -6025,8 +6288,8 @@
                 "log_pressure": {
                   "predicted_reduction": 19.39407688506053,
                   "reduction_ci_95": [
-                    19.021459114190534,
-                    19.708403600825054
+                    19.00112854857456,
+                    19.692832323567693
                   ]
                 }
               }
@@ -6041,18 +6304,18 @@
               "failure_rate": 0.3333333333333333,
               "failure_rate_ci_95": [
                 0.20833333333333334,
-                0.5416666666666666
+                0.5
               ],
               "failure_rate_upper_95": 0.501210012061439,
               "mean_latency_ms": 141.79701398240366,
               "latency_ci_95": [
-                136.27641856191033,
-                150.33965838010528
+                136.72621707337407,
+                150.11783539451824
               ],
               "mean_benefit_ms": 23.250135918059062,
               "benefit_ci_95": [
-                18.396528455052437,
-                29.007578206992974
+                18.445452456219684,
+                27.947553082813553
               ],
               "downstream_effects": {
                 "demand": {
@@ -6086,8 +6349,8 @@
                 "log_pressure": {
                   "predicted_reduction": 20.42194014018934,
                   "reduction_ci_95": [
-                    19.99638817201579,
-                    20.77414098126581
+                    19.979618350085122,
+                    20.752504808076736
                   ]
                 }
               }
@@ -6102,18 +6365,18 @@
               "failure_rate": 0.3333333333333333,
               "failure_rate_ci_95": [
                 0.20833333333333334,
-                0.4833333333333334
+                0.48333333333333334
               ],
               "failure_rate_upper_95": 0.501210012061439,
               "mean_latency_ms": 141.75312260121314,
               "latency_ci_95": [
-                136.27641856191033,
-                148.81147004394822
+                136.42502072963273,
+                148.37761693767223
               ],
               "mean_benefit_ms": 24.818617259169645,
               "benefit_ci_95": [
-                20.739213439484708,
-                29.535548183687926
+                20.447786399292085,
+                28.61234445286389
               ],
               "downstream_effects": {
                 "demand": {
@@ -6147,8 +6410,8 @@
                 "log_pressure": {
                   "predicted_reduction": 21.41471850795131,
                   "reduction_ci_95": [
-                    21.080316618359465,
-                    21.69815632200012
+                    21.064653060198296,
+                    21.697552772639433
                   ]
                 }
               }
@@ -6163,18 +6426,18 @@
               "failure_rate": 0.3333333333333333,
               "failure_rate_ci_95": [
                 0.20833333333333334,
-                0.4583333333333333
+                0.4666666666666667
               ],
               "failure_rate_upper_95": 0.501210012061439,
               "mean_latency_ms": 141.70923122002262,
               "latency_ci_95": [
-                136.2572638359587,
-                147.80354266228858
+                136.41411043411986,
+                147.52873882025528
               ],
               "mean_benefit_ms": 26.387098600280236,
               "benefit_ci_95": [
-                22.65427514522752,
-                30.550400864639172
+                22.259946201240215,
+                29.72136799728946
               ],
               "downstream_effects": {
                 "demand": {
@@ -6208,8 +6471,8 @@
                 "log_pressure": {
                   "predicted_reduction": 22.407496875713285,
                   "reduction_ci_95": [
-                    22.151559729722795,
-                    22.658998942920537
+                    22.123489040826335,
+                    22.64522694067905
                   ]
                 }
               }
@@ -6223,19 +6486,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.3333333333333333,
               "failure_rate_ci_95": [
-                0.19156250000000002,
+                0.2081250000000001,
                 0.4583333333333333
               ],
               "failure_rate_upper_95": 0.501210012061439,
               "mean_latency_ms": 141.66533983883212,
               "latency_ci_95": [
-                136.02568351282588,
-                146.85669373263588
+                135.92920190822596,
+                146.95299608539074
               ],
               "mean_benefit_ms": 27.955579941390827,
               "benefit_ci_95": [
-                24.0493759353563,
-                31.820076685853778
+                23.791420400647258,
+                31.01753816222206
               ],
               "downstream_effects": {
                 "demand": {
@@ -6269,8 +6532,8 @@
                 "log_pressure": {
                   "predicted_reduction": 23.400275243475264,
                   "reduction_ci_95": [
-                    23.170558034971524,
-                    23.63476755387623
+                    23.153576648729885,
+                    23.651951133304642
                   ]
                 }
               }
@@ -6284,19 +6547,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.3333333333333333,
               "failure_rate_ci_95": [
-                0.17500000000000007,
+                0.1916666666666667,
                 0.4583333333333333
               ],
               "failure_rate_upper_95": 0.501210012061439,
               "mean_latency_ms": 141.6214484576416,
               "latency_ci_95": [
-                135.9187889300673,
-                146.4293522568754
+                135.16033672710947,
+                146.729708281869
               ],
               "mean_benefit_ms": 29.52406128250141,
               "benefit_ci_95": [
-                25.067864371181596,
-                33.47413267589478
+                24.866216571445232,
+                32.90713802992766
               ],
               "downstream_effects": {
                 "demand": {
@@ -6330,8 +6593,8 @@
                 "log_pressure": {
                   "predicted_reduction": 24.393053611237235,
                   "reduction_ci_95": [
-                    24.148828533092427,
-                    24.65335999647338
+                    24.12043139411121,
+                    24.664897557370754
                   ]
                 }
               }
@@ -6345,19 +6608,19 @@
               "extrapolated_beyond_tested_range": false,
               "failure_rate": 0.3333333333333333,
               "failure_rate_ci_95": [
-                0.16666666666666666,
-                0.43802083333333286
+                0.18697916666666684,
+                0.4583333333333333
               ],
               "failure_rate_upper_95": 0.501210012061439,
               "mean_latency_ms": 141.5775570764511,
               "latency_ci_95": [
-                134.575032521241,
-                145.89483727499942
+                134.42595082313872,
+                146.41157753556593
               ],
               "mean_benefit_ms": 31.092542623612,
               "benefit_ci_95": [
-                26.083219229995112,
-                35.93240186604722
+                25.418460431650285,
+                35.48990746306241
               ],
               "downstream_effects": {
                 "demand": {
@@ -6391,8 +6654,8 @@
                 "log_pressure": {
                   "predicted_reduction": 25.38583197899921,
                   "reduction_ci_95": [
-                    25.109434445824753,
-                    25.663916363287633
+                    25.07682551344537,
+                    25.690801000206527
                   ]
                 }
               }
@@ -6404,21 +6667,21 @@
               "source": "predicted",
               "is_observed_dose": false,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.2749999999999999,
+              "failure_rate": 0.30208333333333326,
               "failure_rate_ci_95": [
-                0.1333333333333333,
-                0.3666666666666666
+                0.1717447916666667,
+                0.39596354166666653
               ],
-              "failure_rate_upper_95": 0.4343379955795771,
-              "mean_latency_ms": 139.7722013107971,
+              "failure_rate_upper_95": 0.46852758710612663,
+              "mean_latency_ms": 139.1782002409539,
               "latency_ci_95": [
-                133.73894933543352,
-                143.38721945358114
+                133.2236760659016,
+                142.97876748421166
               ],
-              "mean_benefit_ms": 31.69527580015411,
+              "mean_benefit_ms": 31.56759034225591,
               "benefit_ci_95": [
-                27.237475010577658,
-                36.024915820507545
+                27.27593160804998,
+                35.512459567531124
               ],
               "downstream_effects": {
                 "demand": {
@@ -6450,10 +6713,10 @@
                   ]
                 },
                 "log_pressure": {
-                  "predicted_reduction": 26.321695103015053,
+                  "predicted_reduction": 26.29338829887111,
                   "reduction_ci_95": [
-                    26.081117026650286,
-                    26.5697393196741
+                    26.044541678270253,
+                    26.564825619473844
                   ]
                 }
               }
@@ -6465,21 +6728,21 @@
               "source": "predicted",
               "is_observed_dose": false,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.21666666666666654,
+              "failure_rate": 0.27083333333333326,
               "failure_rate_ci_95": [
-                0.09999999999999992,
-                0.2916666666666665
+                0.15624999999999994,
+                0.36458333333333326
               ],
-              "failure_rate_upper_95": 0.36746597909771517,
-              "mean_latency_ms": 137.96684554514312,
+              "failure_rate_upper_95": 0.43584516215081426,
+              "mean_latency_ms": 136.77884340545677,
               "latency_ci_95": [
-                132.85064856421184,
-                141.4074328405962
+                131.66951178464745,
+                140.62881742193818
               ],
-              "mean_benefit_ms": 32.298008976696224,
+              "mean_benefit_ms": 32.04263806089982,
               "benefit_ci_95": [
-                28.437426652146325,
-                36.61965457613403
+                28.310680676693096,
+                35.54667472230865
               ],
               "downstream_effects": {
                 "demand": {
@@ -6511,10 +6774,10 @@
                   ]
                 },
                 "log_pressure": {
-                  "predicted_reduction": 27.257558227030895,
+                  "predicted_reduction": 27.200944618743016,
                   "reduction_ci_95": [
-                    27.020908095872826,
-                    27.471778371547774
+                    26.915469140260065,
+                    27.488904995706044
                   ]
                 }
               }
@@ -6526,21 +6789,21 @@
               "source": "predicted",
               "is_observed_dose": false,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.15833333333333313,
+              "failure_rate": 0.2395833333333332,
               "failure_rate_ci_95": [
-                0.06666666666666655,
-                0.23333333333333306
+                0.12499999999999967,
+                0.3438368055555554
               ],
-              "failure_rate_upper_95": 0.30059396261585325,
-              "mean_latency_ms": 136.16148977948913,
+              "failure_rate_upper_95": 0.4031627371955019,
+              "mean_latency_ms": 134.3794865699596,
               "latency_ci_95": [
-                130.95859217190684,
-                139.96513958532543
+                129.90416625739115,
+                139.0109623281471
               ],
-              "mean_benefit_ms": 32.90074215323833,
+              "mean_benefit_ms": 32.51768577954373,
               "benefit_ci_95": [
-                28.927473466507408,
-                37.72204648205125
+                28.87830969651394,
+                35.92888581653502
               ],
               "downstream_effects": {
                 "demand": {
@@ -6572,10 +6835,10 @@
                   ]
                 },
                 "log_pressure": {
-                  "predicted_reduction": 28.193421351046737,
+                  "predicted_reduction": 28.108500938614917,
                   "reduction_ci_95": [
-                    27.916290076183657,
-                    28.44018815388365
+                    27.717654684496814,
+                    28.462995048467025
                   ]
                 }
               }
@@ -6585,23 +6848,23 @@
               "dose": 0.29,
               "dose_percent": 29.0,
               "source": "predicted",
-              "is_observed_dose": false,
+              "is_observed_dose": true,
               "extrapolated_beyond_tested_range": false,
-              "failure_rate": 0.10000000000000006,
+              "failure_rate": 0.20833333333333334,
               "failure_rate_ci_95": [
-                0.0373958333333334,
-                0.1791666666666667
+                0.08281250000000018,
+                0.3333333333333333
               ],
-              "failure_rate_upper_95": 0.23372194613399166,
-              "mean_latency_ms": 134.35613401383515,
+              "failure_rate_upper_95": 0.3704803122401897,
+              "mean_latency_ms": 131.98012973446245,
               "latency_ci_95": [
-                128.78158789188828,
-                139.57368112988382
+                126.61309143883405,
+                138.21556859910913
               ],
-              "mean_benefit_ms": 33.50347532978044,
+              "mean_benefit_ms": 32.99273349818764,
               "benefit_ci_95": [
-                29.27342480247824,
-                38.920487828924266
+                29.079211890674433,
+                36.96793932342553
               ],
               "downstream_effects": {
                 "demand": {
@@ -6633,10 +6896,10 @@
                   ]
                 },
                 "log_pressure": {
-                  "predicted_reduction": 29.129284475062573,
+                  "predicted_reduction": 29.016057258486814,
                   "reduction_ci_95": [
-                    28.814244778077224,
-                    29.438869581141834
+                    28.487612541997784,
+                    29.489493188542998
                   ]
                 }
               }
@@ -6654,15 +6917,15 @@
                 0.125
               ],
               "failure_rate_upper_95": 0.16684992965212972,
-              "mean_latency_ms": 132.55077824818116,
+              "mean_latency_ms": 131.98012973446245,
               "latency_ci_95": [
-                125.66763719079493,
-                139.00978647437077
+                125.58456842109798,
+                136.5116133407278
               ],
               "mean_benefit_ms": 34.10620850632255,
               "benefit_ci_95": [
-                29.5929272335038,
-                40.46258315011677
+                30.219344539541453,
+                40.207845157720385
               ],
               "downstream_effects": {
                 "demand": {
@@ -6696,8 +6959,8 @@
                 "log_pressure": {
                   "predicted_reduction": 30.065147599078415,
                   "reduction_ci_95": [
-                    29.679295196863904,
-                    30.46557285836946
+                    29.68655146166859,
+                    30.427654592771287
                   ]
                 }
               }
@@ -6713,18 +6976,18 @@
             "failure_rate": 0.6333333333333333,
             "failure_rate_ci_95": [
               0.5,
-              0.7708333333333334
+              0.7833333333333332
             ],
             "failure_rate_upper_95": 0.773279224089323,
             "mean_latency_ms": 158.35337347260167,
             "latency_ci_95": [
-              152.9633169899978,
-              162.93166880621817
+              153.17407894366173,
+              163.25735529141858
             ],
             "mean_benefit_ms": 9.150770607367775,
             "benefit_ci_95": [
-              7.561034602913831,
-              10.865738335366654
+              7.6310542824566285,
+              10.7416149094925
             ],
             "downstream_effects": {
               "demand": {
@@ -6758,8 +7021,8 @@
               "log_pressure": {
                 "predicted_reduction": 7.074445146938411,
                 "reduction_ci_95": [
-                  6.981419013159249,
-                  7.170250326681918
+                  6.980138632755269,
+                  7.183098217792404
                 ]
               }
             }
@@ -6790,52 +7053,33 @@
         "candidate_knobs_evaluated": [
           "logging"
         ],
+        "locked_candidate": {
+          "knob": "logging",
+          "dose": 0.3,
+          "role": "locked_final_validation"
+        },
         "independent_validation": [
-          {
-            "knob": "logging",
-            "dose": 0.29,
-            "dose_percent": 29.0,
-            "role": "candidate",
-            "source": "validated",
-            "n": 24,
-            "batches": 1,
-            "cost": 0.7,
-            "failures": 5,
-            "observed_failure_rate": 0.20833333333333334,
-            "wilson_ci_95": [
-              0.09244825352851857,
-              0.40470453253188665
-            ],
-            "wilson_upper_95": 0.3704803122401897,
-            "observed_mean_latency_ms": 131.40948122074374,
-            "observed_benefit_ms": 32.99273349818764,
-            "predicted_failure_rate": 0.10000000000000006,
-            "predicted_ci_95": [
-              0.0373958333333334,
-              0.1791666666666667
-            ],
-            "matches_prediction": true,
-            "mismatch_detected": false,
-            "passed_risk_target": false
-          },
           {
             "knob": "logging",
             "dose": 0.3,
             "dose_percent": 30.0,
-            "role": "fallback_larger",
+            "role": "locked_final_validation",
             "source": "validated",
-            "n": 24,
-            "batches": 1,
-            "cost": 0.7,
-            "failures": 0,
-            "observed_failure_rate": 0.0,
+            "locked": true,
+            "n": 48,
+            "batches": 2,
+            "target_batches": 2,
+            "cost": 1.4,
+            "failures": 2,
+            "observed_failure_rate": 0.041666666666666664,
+            "exact_binomial_upper_95": 0.12541440447448027,
             "wilson_ci_95": [
-              1.3877787807814457e-17,
-              0.13797620467498017
+              0.011501893489386572,
+              0.13975655870455445
             ],
-            "wilson_upper_95": 0.10131018148894873,
-            "observed_mean_latency_ms": 121.28785161916237,
-            "observed_benefit_ms": 39.50752901636836,
+            "wilson_upper_95": 0.11835929936466827,
+            "observed_mean_latency_ms": 125.84003147621148,
+            "observed_benefit_ms": 37.98518523094603,
             "predicted_failure_rate": 0.041666666666666664,
             "predicted_ci_95": [
               0.0,
@@ -6851,24 +7095,36 @@
           "dose": 0.3,
           "dose_percent": 30.0,
           "optimality_claim": "smallest_validated_among_evaluated",
-          "optimality_note": "Smallest validated dose among evaluated candidates; not an exhaustive proof of global optimality.",
-          "validated_failure_rate": 0.0,
-          "validated_wilson_upper_95": 0.10131018148894873,
-          "validated_mean_latency_ms": 121.28785161916237,
+          "optimality_note": "Smallest supported grid candidate validated on a locked independent batch; not an exhaustive proof of global optimality.",
+          "validated_failure_rate": 0.041666666666666664,
+          "validated_exact_binomial_upper_95": 0.12541440447448027,
+          "validated_wilson_upper_95": 0.11835929936466827,
+          "validated_mean_latency_ms": 125.84003147621148,
+          "final_validation_n": 48,
+          "final_validation_batches": 2,
           "baseline_failure_rate": 0.9166666666666666,
-          "risk_reduction_pp": 91.6667,
-          "cost_per_trial": 0.7
+          "risk_reduction_pp": 87.5,
+          "cost_per_trial": 0.7,
+          "forced_without_abstention": false
         },
         "abstained": false,
         "abstention_reasons": []
       },
       "budget_accounting": {
         "discovery_cost": 10.9,
-        "dose_response_cost": 3.5,
+        "discovery_batches": 8,
+        "discovery_replicas": 192,
+        "dose_response_cost": 4.2,
+        "dose_response_batches": 6,
+        "dose_response_replicas": 144,
         "validation_cost": 1.4,
-        "total_cost": 15.8,
-        "total_experiments": 15,
-        "budget_remaining": 9.2
+        "validation_batches": 2,
+        "validation_replicas": 48,
+        "total_cost": 16.5,
+        "total_batches": 16,
+        "total_replicas": 384,
+        "total_experiments": 16,
+        "budget_remaining": 8.5
       },
       "timeline": [
         {
@@ -7405,8 +7661,8 @@
         },
         {
           "step_index": 14,
-          "stage": "validation",
-          "role": "candidate",
+          "stage": "dose_response",
+          "role": "refinement_probe",
           "knob": "logging",
           "dose": 0.29,
           "cost": 0.7,
@@ -7417,8 +7673,8 @@
         },
         {
           "step_index": 15,
-          "stage": "validation",
-          "role": "fallback_larger",
+          "stage": "final_validation",
+          "role": "locked_final_validation_batch_1",
           "knob": "logging",
           "dose": 0.3,
           "cost": 0.7,
@@ -7426,6 +7682,18 @@
           "observed_failure_rate": 0.0,
           "observed_mean_latency_ms": 121.28785161916237,
           "mean_benefit_ms": 39.50752901636836
+        },
+        {
+          "step_index": 16,
+          "stage": "final_validation",
+          "role": "locked_final_validation_batch_2",
+          "knob": "logging",
+          "dose": 0.3,
+          "cost": 0.7,
+          "n": 24,
+          "observed_failure_rate": 0.08333333333333333,
+          "observed_mean_latency_ms": 130.39221133326058,
+          "mean_benefit_ms": 36.46284144552371
         }
       ]
     },

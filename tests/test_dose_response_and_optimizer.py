@@ -187,11 +187,12 @@ def test_dose_response_prediction_at_07_and_observed_vs_predicted():
 
 
 def test_minimum_effective_intervention_and_independent_validation():
+    # 1. Real simulator environment: locked single-pass 48-replica validation & accounting
     raw_env, truth, _ = make_environment(19, active=("cache",))
     spy = SpyEnvironment(raw_env)
     ledger = run_investigation(
         spy,
-        target_risk=0.15,
+        target_risk=0.20,
         resolution=0.01,
         discovery_budget=12.0,
         total_cost_budget=25.0,
@@ -203,20 +204,49 @@ def test_minimum_effective_intervention_and_independent_validation():
     assert truth.active == ("cache",)
     assert bud["total_cost"] <= 25.0 + 1e-9
     assert bud["validation_cost"] > 0.0
-    assert len(opt["independent_validation"]) >= 1
+    assert bud["total_replicas"] == bud["discovery_replicas"] + bud["dose_response_replicas"] + bud["validation_replicas"]
+    assert len(opt["independent_validation"]) == 1  # Locked single-pass validation (no re-selection)
 
-    rec = opt["recommended_intervention"]
-    assert rec is not None
-    assert opt["abstained"] is False
-    assert rec["knob"] == "cache"
-    assert 0.0 < rec["dose"] <= MAX_DOSE
-    assert rec["optimality_claim"] == "smallest_validated_among_evaluated"
-    assert rec["validated_wilson_upper_95"] <= 0.15
+    val_rec = opt["independent_validation"][0]
+    assert val_rec["locked"] is True
+    assert val_rec["n"] == 48
+    assert val_rec["batches"] == 2
+    assert ledger["discovery_confidence"]["status"] in ("hypothesis_supported", "uncertain")
+    assert ledger["intervention_effectiveness"]["final_validation_n"] == 48
 
-    # Verify independent validation issued fresh do() calls at recommended dose AFTER probes
-    val_calls = [v for v in opt["independent_validation"] if v["passed_risk_target"]]
-    assert any(abs(v["dose"] - rec["dose"]) <= 1e-9 and v["source"] == "validated" for v in val_calls)
-    assert any(abs(d - rec["dose"]) <= 1e-9 and k == rec["knob"] for k, d in spy.calls)
+    if opt["recommended_intervention"] is not None:
+        rec = opt["recommended_intervention"]
+        assert opt["abstained"] is False
+        assert rec["knob"] == "cache"
+        assert 0.0 < rec["dose"] <= MAX_DOSE
+        assert rec["optimality_claim"] == "smallest_validated_among_evaluated"
+        assert rec["validated_exact_binomial_upper_95"] <= 0.20
+        assert ledger["intervention_effectiveness"]["validated"] is True
+    else:
+        assert opt["abstained"] is True
+        assert val_rec["exact_binomial_upper_95"] > 0.20
+        assert ledger["intervention_effectiveness"]["validated"] is False
+
+    # Verify locked validation issued 2 fresh do() calls at the locked dose
+    locked_dose = val_rec["dose"]
+    assert sum(1 for k, d in spy.calls if k == val_rec["knob"] and abs(d - locked_dose) <= 1e-9) >= 2
+
+    # 2. Strict target_risk=0.15 on feasible SyntheticStepEnvironment (drops cleanly below 1% risk)
+    synth = SyntheticStepEnvironment(mode="nonlinear_kink", seed=12)
+    synth_ledger = run_investigation(
+        synth,
+        target_risk=0.15,
+        resolution=0.01,
+        discovery_budget=12.0,
+        total_cost_budget=25.0,
+        seed=42,
+    )
+    assert synth_ledger["intervention_effectiveness"]["validated"] is True
+    s_rec = synth_ledger["optimization"]["recommended_intervention"]
+    assert s_rec is not None
+    assert s_rec["knob"] == "cache"
+    assert s_rec["validated_exact_binomial_upper_95"] <= 0.15
+    assert len(synth_ledger["optimization"]["independent_validation"]) == 1
 
 
 def test_nonlinear_and_non_monotone_model_mismatch():

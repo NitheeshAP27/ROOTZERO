@@ -10,7 +10,7 @@ Imports only public contracts and numerical libraries.
 from dataclasses import dataclass
 from typing import Sequence
 import numpy as np
-from scipy.stats import chi2, norm, t as student_t, binomtest
+from scipy.stats import beta as beta_dist, chi2, norm, t as student_t, binomtest
 from .contracts import KNOBS, SLO_MS, MAX_DOSE, Trial
 
 DOWNSTREAM_COLS = ("demand", "cache_pressure", "db_pressure", "worker_pressure", "log_pressure")
@@ -39,6 +39,17 @@ def wilson_upper_bound(k: int, n: int, confidence: float = 0.95) -> float:
     center = (p + z**2 / (2.0 * n)) / denom
     margin = (z * np.sqrt((p * (1.0 - p) + z**2 / (4.0 * n)) / n)) / denom
     return float(min(1.0, center + margin))
+
+
+def exact_binomial_upper_bound(k: int, n: int, confidence: float = 0.95) -> float:
+    """One-sided Clopper-Pearson exact binomial upper confidence bound for k/n."""
+    if n <= 0:
+        return 1.0
+    if k >= n:
+        return 1.0
+    if k < 0:
+        raise ValueError("k must be non-negative")
+    return float(beta_dist.ppf(confidence, k + 1, n - k))
 
 
 def _mean_ci(values: np.ndarray, confidence: float = 0.95) -> tuple[float, float, tuple[float, float]]:
@@ -345,9 +356,18 @@ class DoseResponseModel:
         ben_pt = float(np.interp(d_clamped, self._doses, self._benefit_curve))
 
         # Vectorized linear interpolation across bootstrap samples
-        r_samples = np.array([np.interp(d_clamped, self._doses, row) for row in self._boot_risk])
-        l_samples = np.array([np.interp(d_clamped, self._doses, row) for row in self._boot_latency])
-        b_samples = np.array([np.interp(d_clamped, self._doses, row) for row in self._boot_benefit])
+        idx = int(np.searchsorted(self._doses, d_clamped, side="right")) - 1
+        idx = max(0, min(idx, len(self._doses) - 2)) if len(self._doses) >= 2 else 0
+        if len(self._doses) >= 2:
+            d0, d1 = float(self._doses[idx]), float(self._doses[idx + 1])
+            w = (d_clamped - d0) / (d1 - d0) if d1 > d0 else 0.0
+            r_samples = (1.0 - w) * self._boot_risk[:, idx] + w * self._boot_risk[:, idx + 1]
+            l_samples = (1.0 - w) * self._boot_latency[:, idx] + w * self._boot_latency[:, idx + 1]
+            b_samples = (1.0 - w) * self._boot_benefit[:, idx] + w * self._boot_benefit[:, idx + 1]
+        else:
+            r_samples = self._boot_risk[:, 0]
+            l_samples = self._boot_latency[:, 0]
+            b_samples = self._boot_benefit[:, 0]
 
         alpha = 1.0 - self.confidence
         r_ci = [float(np.quantile(r_samples, alpha / 2.0)), float(np.quantile(r_samples, 1.0 - alpha / 2.0))]
@@ -369,7 +389,11 @@ class DoseResponseModel:
         downstream_pred = {}
         for name in DOWNSTREAM_COLS:
             val_pt = float(np.interp(d_clamped, self._doses, self._downstream_curves[name]))
-            d_samples = np.array([np.interp(d_clamped, self._doses, row) for row in self._boot_downstream[name]])
+            boot_d = self._boot_downstream[name]
+            if len(self._doses) >= 2:
+                d_samples = (1.0 - w) * boot_d[:, idx] + w * boot_d[:, idx + 1]
+            else:
+                d_samples = boot_d[:, 0]
             downstream_pred[name] = {
                 "predicted_reduction": val_pt,
                 "reduction_ci_95": [
@@ -429,6 +453,7 @@ class DoseResponseModel:
             "observed_failure_rate": obs_rate,
             "observed_wilson_ci_95": list(wilson_interval(k_fail, n, self.confidence)),
             "observed_wilson_upper_95": wilson_upper_bound(k_fail, n, self.confidence),
+            "observed_exact_binomial_upper_95": exact_binomial_upper_bound(k_fail, n, self.confidence),
             "risk_abs_error": abs(obs_rate - pred["failure_rate"]),
             "predicted_mean_latency_ms": pred["mean_latency_ms"],
             "observed_mean_latency_ms": obs_lat,

@@ -37,6 +37,19 @@ def build_evidence_ledger(
     opt_timeline = list(optimization_result.get("timeline", []))
     timeline = disc_steps + opt_timeline
 
+    disc_batches = len(disc_steps)
+    disc_replicas = int(sum(int(e.get("n", 0)) for e in disc_steps))
+    dr_batches = int(optimization_result.get("dose_response_batches", 0))
+    dr_replicas = int(optimization_result.get("dose_response_replicas", 0))
+    val_batches = int(optimization_result.get("validation_batches", 0))
+    val_replicas = int(optimization_result.get("validation_replicas", 0))
+    total_batches = disc_batches + dr_batches + val_batches
+    total_replicas = disc_replicas + dr_replicas + val_replicas
+
+    rec = optimization_result.get("recommended_intervention")
+    val_records = optimization_result.get("independent_validation", [])
+    last_val = val_records[-1] if val_records else None
+
     # Collect all tested intervention magnitudes across all stages per knob
     tested_magnitudes_all: dict[str, list[float]] = {k: [] for k in KNOBS}
     for ev in timeline:
@@ -77,28 +90,59 @@ def build_evidence_ledger(
             "posterior_probability": float(discovery_result.get("posterior_probability", 0.0)),
             "entropy_final": float(discovery_result.get("entropy_final", 0.0)),
         },
+        "discovery_confidence": {
+            "status": discovery_result.get("status", "uncertain"),
+            "joint_posterior_probability": float(discovery_result.get("posterior_probability", 0.0)),
+            "posterior_threshold": float(posterior_threshold),
+            "active_hypothesis": discovery_result.get("active_hypothesis", []),
+            "marginal_inclusion": discovery_result.get("inclusion", {}),
+            "model_mismatch_warning": bool(discovery_result.get("model_mismatch_warning", False)),
+        },
+        "intervention_effectiveness": {
+            "validated": bool(rec is not None and not rec.get("forced_without_abstention", False)),
+            "abstained": bool(optimization_result.get("abstained", True)),
+            "abstention_reasons": optimization_result.get("abstention_reasons", []),
+            "locked_candidate": optimization_result.get("locked_candidate"),
+            "recommended_intervention": rec,
+            "final_validation_n": int(last_val["n"]) if last_val else 0,
+            "final_validation_batches": int(last_val["batches"]) if last_val else 0,
+            "final_validation_failures": int(last_val["failures"]) if last_val else 0,
+            "exact_binomial_upper_95": float(last_val["exact_binomial_upper_95"]) if last_val else None,
+            "wilson_upper_95": float(last_val["wilson_upper_95"]) if last_val else None,
+            "target_risk": float(optimization_result["target_risk"]),
+        },
         "discovery": {
             "status": discovery_result.get("status", "uncertain"),
             "stopping_reason": discovery_result.get("stopping_reason", ""),
             "model_mismatch_warning": bool(discovery_result.get("model_mismatch_warning", False)),
             "experiment_count": int(discovery_result.get("experiment_count", 0)),
             "experiment_cost": disc_cost,
+            "replicas": disc_replicas,
             "steps": disc_steps,
         },
         "dose_response": optimization_result.get("dose_response", {}),
         "tested_magnitudes": tested_magnitudes_all,
         "optimization": {
             "candidate_knobs_evaluated": optimization_result.get("candidate_knobs_evaluated", []),
-            "independent_validation": optimization_result.get("independent_validation", []),
-            "recommended_intervention": optimization_result.get("recommended_intervention"),
+            "locked_candidate": optimization_result.get("locked_candidate"),
+            "independent_validation": val_records,
+            "recommended_intervention": rec,
             "abstained": bool(optimization_result.get("abstained", True)),
             "abstention_reasons": optimization_result.get("abstention_reasons", []),
         },
         "budget_accounting": {
             "discovery_cost": disc_cost,
+            "discovery_batches": disc_batches,
+            "discovery_replicas": disc_replicas,
             "dose_response_cost": dr_cost,
+            "dose_response_batches": dr_batches,
+            "dose_response_replicas": dr_replicas,
             "validation_cost": val_cost,
+            "validation_batches": val_batches,
+            "validation_replicas": val_replicas,
             "total_cost": total_cost,
+            "total_batches": total_batches,
+            "total_replicas": total_replicas,
             "total_experiments": len(timeline),
             "budget_remaining": float(max(0.0, float(total_cost_budget) - total_cost)),
         },

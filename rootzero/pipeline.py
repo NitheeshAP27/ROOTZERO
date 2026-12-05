@@ -18,9 +18,11 @@ def run_investigation(
     dose_bounds: tuple[float, float] = (0.0, MAX_DOSE),
     use_observational_prior: bool = True,
     require_supported_discovery: bool = False,
+    final_validation_batches: int = 2,
+    allow_abstention: bool = True,
     seed: int = 0,
 ) -> dict:
-    """Run causal discovery + dose-response + constrained minimum-dose optimization.
+    """Run causal discovery + dose-response + locked-validation optimization.
 
     Returns a complete Evidence Ledger dict (no hidden simulator truth).
     """
@@ -39,6 +41,8 @@ def run_investigation(
         resolution=resolution,
         dose_bounds=dose_bounds,
         require_supported_discovery=require_supported_discovery,
+        final_validation_batches=final_validation_batches,
+        allow_abstention=allow_abstention,
         seed=seed,
     )
     optimization = optimizer.optimize(

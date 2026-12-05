@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="420" viewBox="0 0 780 420">
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#1e293b} .title{font-size:16px;font-weight:700} .subtitle{font-size:11px;fill:#475569} .axis{font-size:11px;fill:#334155} .legend{font-size:11px}</style>
+<rect width="780" height="420" fill="#ffffff"/>
+<text x="24" y="28" class="title">Absolute Minimum-Dose Gap vs. Exhaustive Reference (pp)</text>
+<text x="24" y="46" class="subtitle">Mean absolute dose difference (in percentage points) when recommending on the same active knob</text>
+<line x1="80" y1="345" x2="740" y2="345" stroke="#334155" stroke-width="1.2"/>
+<line x1="80" y1="65" x2="80" y2="345" stroke="#334155" stroke-width="1.2"/>
+<line x1="80" y1="345.0" x2="740" y2="345.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="349.0" text-anchor="end" class="axis">0.0</text>
+<line x1="80" y1="289.0" x2="740" y2="289.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="293.0" text-anchor="end" class="axis">1.2</text>
+<line x1="80" y1="233.0" x2="740" y2="233.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="237.0" text-anchor="end" class="axis">2.4</text>
+<line x1="80" y1="177.0" x2="740" y2="177.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="181.0" text-anchor="end" class="axis">3.6</text>
+<line x1="80" y1="121.0" x2="740" y2="121.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="125.0" text-anchor="end" class="axis">4.8</text>
+<line x1="80" y1="65.0" x2="740" y2="65.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="69.0" text-anchor="end" class="axis">6.0</text>
+<rect x="104.8" y="181.7" width="60.5" height="163.3" fill="#9467bd" opacity="0.88"/>
+<line x1="135.0" y1="205.0" x2="135.0" y2="158.3" stroke="#0f172a" stroke-width="1.3"/>
+<text x="135.0" y="152.3" text-anchor="middle" class="axis">3.50 pp</text>
+<text x="135.0" y="363" text-anchor="middle" class="axis">Obs. Regression</text>
+<rect x="214.8" y="181.7" width="60.5" height="163.3" fill="#8c564b" opacity="0.88"/>
+<line x1="245.0" y1="205.0" x2="245.0" y2="158.3" stroke="#0f172a" stroke-width="1.3"/>
+<text x="245.0" y="152.3" text-anchor="middle" class="axis">3.50 pp</text>
+<text x="245.0" y="363" text-anchor="middle" class="axis">Random Forest</text>
+<rect x="324.8" y="267.2" width="60.5" height="77.8" fill="#7f7f7f" opacity="0.88"/>
+<line x1="355.0" y1="345.0" x2="355.0" y2="205.0" stroke="#0f172a" stroke-width="1.3"/>
+<text x="355.0" y="199.0" text-anchor="middle" class="axis">1.67 pp</text>
+<text x="355.0" y="363" text-anchor="middle" class="axis">Random Selection</text>
+<rect x="434.8" y="228.3" width="60.5" height="116.7" fill="#ff7f0e" opacity="0.88"/>
+<line x1="465.0" y1="251.7" x2="465.0" y2="205.0" stroke="#0f172a" stroke-width="1.3"/>
+<text x="465.0" y="199.0" text-anchor="middle" class="axis">2.50 pp</text>
+<text x="465.0" y="363" text-anchor="middle" class="axis">Greedy Benefit</text>
+<rect x="544.8" y="267.2" width="60.5" height="77.8" fill="#1f77b4" opacity="0.88"/>
+<line x1="575.0" y1="345.0" x2="575.0" y2="205.0" stroke="#0f172a" stroke-width="1.3"/>
+<text x="575.0" y="199.0" text-anchor="middle" class="axis">1.67 pp</text>
+<text x="575.0" y="363" text-anchor="middle" class="axis">ROOTZERO (Active EIG)</text>
+<rect x="654.8" y="267.2" width="60.5" height="77.8" fill="#17becf" opacity="0.88"/>
+<line x1="685.0" y1="345.0" x2="685.0" y2="205.0" stroke="#0f172a" stroke-width="1.3"/>
+<text x="685.0" y="199.0" text-anchor="middle" class="axis">1.67 pp</text>
+<text x="685.0" y="363" text-anchor="middle" class="axis">No Obs. Prior</text>
+<text x="24" y="205.0" text-anchor="middle" transform="rotate(-90 24 205.0)" class="axis">Abs Dose Gap (percentage points)</text>
+</svg>

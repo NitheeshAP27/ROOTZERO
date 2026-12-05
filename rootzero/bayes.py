@@ -136,10 +136,11 @@ class BayesianInvestigator:
         return -.5 * (np.log(2 * np.pi * var) + (np.asarray(y)[..., None] - mu)**2 / var)
 
     def information_gain(self, knob, level, *, draws=None):
-        """Exact deterministic expected posterior entropy reduction via Gauss-Hermite quadrature.
+        """Deterministic numerical quadrature for expected posterior entropy reduction.
 
-        `draws` is accepted for API compatibility; 31-point Gauss-Hermite quadrature
-        per mixture component integrates the 1D predictive mixture deterministically.
+        Uses 31-point Gauss-Hermite quadrature per mixture component to numerically
+        approximate the 1D integral of posterior entropy over the Gaussian predictive
+        mixture. `draws` is accepted for API compatibility.
         """
         mu, var = self.predictive(knob, level)
         sd = np.sqrt(var)
@@ -149,6 +150,15 @@ class BayesianInvestigator:
         h_after = entropy(p, axis=-1)
         expected_h = float(np.sum(self.posterior[:, None] * _GH_NORM_WEIGHTS[None, :] * h_after))
         return max(0., float(entropy(self.posterior) - expected_h))
+
+    @property
+    def cusum_statistic(self) -> float:
+        """Current maximum one-sided standardized residual CUSUM statistic."""
+        return float(max(self._cusum_pos, self._cusum_neg))
+
+    def check_drift(self, threshold: float = 4.0) -> bool:
+        """Return True if rolling standardized residual CUSUM exceeds `threshold`."""
+        return self.cusum_statistic >= float(threshold)
 
     def choose(self, *, policy='active', level=.20, budget_remaining=float('inf')):
         eligible = [(k, c) for k, c in zip(KNOBS, COSTS) if c <= budget_remaining + 1e-10]
