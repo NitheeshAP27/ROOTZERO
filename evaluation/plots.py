@@ -149,12 +149,12 @@ def _chart_accuracy_vs_budget(path: Path, budget: list[dict], summary: list[dict
 def _chart_success_by_family(path: Path, summary: list[dict]) -> Path:
     W, H = 860, 460
     x0, y0, x1, y1 = 75, 65, 650, 390
-    lines = _svg_header(W, H, "Intervention Success Rate by Generator Family")
-    lines.append('<text x="24" y="46" class="subtitle">Evaluated on 200 independent simulator replicas per recommendation (95% cluster-bootstrap CIs)</text>')
+    lines = _svg_header(W, H, "Prevention & Mitigation Rates by Generator Family (V2 vs V1)")
+    lines.append('<text x="24" y="46" class="subtitle">Stacked validated PREVENT (solid) + MITIGATE (lighter) vs. V1 PREVENT-only baseline (never merged into one number)</text>')
     _plot_axes(lines, x0, y0, x1, y1, [0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
 
     families = [f for f in ("ordinary", "twins", "nonlinear", "null_control", "ALL") if any(r["family"] == f for r in summary)]
-    methods = ["observational_regression", "random_forest_importance", "random_selection", "greedy_selection", "rootzero_active", "exhaustive_reference"]
+    methods = [m for m in ("observational_regression", "random_forest_importance", "random_selection", "greedy_selection", "rootzero_v1", "rootzero_active", "exhaustive_reference") if any(r["method"] == m for r in summary)]
     n_f = len(families)
     n_m = len(methods)
     grp_w = (x1 - x0) / max(n_f, 1)
@@ -167,26 +167,33 @@ def _chart_success_by_family(path: Path, summary: list[dict]) -> Path:
             match = [r for r in summary if r["method"] == m and r["family"] == fam]
             if not match:
                 continue
-            val = float(match[0]["success_all_mean"])
-            lo = float(match[0]["success_all_ci_low"])
-            hi = float(match[0]["success_all_ci_high"])
+            prev_v = float(match[0].get("prevent_success_mean", match[0].get("success_all_mean", 0.0)))
+            mit_v = float(match[0].get("mitigate_success_mean", 0.0))
+            if np.isnan(prev_v):
+                prev_v = 0.0
+            if np.isnan(mit_v):
+                mit_v = 0.0
             bx = gx + mi * bar_w
-            bh = val * (y1 - y0)
-            by = y1 - bh
-            col = PALETTE.get(m, "#444")
-            lines.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bar_w - 2:.1f}" height="{max(bh, 1.0):.1f}" fill="{col}" opacity="0.88"/>')
-            cx = bx + (bar_w - 2) / 2.0
-            py_lo = y1 - lo * (y1 - y0)
-            py_hi = y1 - hi * (y1 - y0)
-            lines.append(f'<line x1="{cx:.1f}" y1="{py_lo:.1f}" x2="{cx:.1f}" y2="{py_hi:.1f}" stroke="#0f172a" stroke-width="1.2"/>')
+            col = PALETTE.get(m, "#1f77b4")
+            bh_p = prev_v * (y1 - y0)
+            by_p = y1 - bh_p
+            if bh_p > 0:
+                lines.append(f'<rect x="{bx:.1f}" y="{by_p:.1f}" width="{bar_w - 2:.1f}" height="{bh_p:.1f}" fill="{col}" opacity="0.95"/>')
+            bh_m = mit_v * (y1 - y0)
+            by_m = by_p - bh_m
+            if bh_m > 0:
+                lines.append(f'<rect x="{bx:.1f}" y="{by_m:.1f}" width="{bar_w - 2:.1f}" height="{bh_m:.1f}" fill="{col}" opacity="0.45" stroke="{col}" stroke-width="0.8"/>')
 
     ly = 85
     for m in methods:
-        col = PALETTE.get(m, "#444")
-        lines.append(f'<rect x="670" y="{ly - 9}" width="12" height="12" fill="{col}" opacity="0.88"/>')
-        lines.append(f'<text x="688" y="{ly + 1}" class="legend">{escape(DISPLAY_NAMES.get(m, m))}</text>')
+        col = PALETTE.get(m, "#1f77b4")
+        lbl = "ROOTZERO V1 (Prevent only)" if m == "rootzero_v1" else DISPLAY_NAMES.get(m, m)
+        lines.append(f'<rect x="665" y="{ly - 9}" width="12" height="12" fill="{col}" opacity="0.92"/>')
+        lines.append(f'<text x="683" y="{ly + 1}" class="legend">{escape(lbl)}</text>')
         ly += 22
-    lines.append(f'<text x="22" y="{(y0 + y1)/2:.1f}" text-anchor="middle" transform="rotate(-90 22 {(y0 + y1)/2:.1f})" class="axis">Success Rate (All Environments)</text>')
+    lines.append('<text x="665" y="270" class="subtitle">Solid bottom = PREVENT</text>')
+    lines.append('<text x="665" y="288" class="subtitle">Shaded top = MITIGATE</text>')
+    lines.append(f'<text x="22" y="{(y0 + y1)/2:.1f}" text-anchor="middle" transform="rotate(-90 22 {(y0 + y1)/2:.1f})" class="axis">Validated Rate</text>')
     lines.append("</svg>")
     path.write_text("\n".join(lines), encoding="utf-8")
     return path

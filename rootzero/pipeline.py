@@ -14,6 +14,8 @@ def run_investigation(
     total_cost_budget: float = 25.0,
     posterior_threshold: float = 0.90,
     target_risk: float = 0.15,
+    min_mitigation_reduction: float = 0.10,
+    enable_mitigation: bool = True,
     resolution: float = 0.01,
     dose_bounds: tuple[float, float] = (0.0, MAX_DOSE),
     use_observational_prior: bool = True,
@@ -22,7 +24,7 @@ def run_investigation(
     allow_abstention: bool = True,
     seed: int = 0,
 ) -> dict:
-    """Run causal discovery + dose-response + locked-validation optimization.
+    """Run causal discovery + dose-response + locked PREVENT/MITIGATE/ABSTAIN optimization.
 
     Returns a complete Evidence Ledger dict (no hidden simulator truth).
     """
@@ -38,6 +40,8 @@ def run_investigation(
 
     optimizer = MinimumInterventionOptimizer(
         target_risk=target_risk,
+        min_mitigation_reduction=min_mitigation_reduction,
+        enable_mitigation=enable_mitigation,
         resolution=resolution,
         dose_bounds=dose_bounds,
         require_supported_discovery=require_supported_discovery,

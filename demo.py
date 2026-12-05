@@ -16,17 +16,27 @@ def main():
         opt = ledger['optimization']
         bud = ledger['budget_accounting']
         rec = opt['recommended_intervention']
+        cat = opt.get('decision_category', 'ABSTAIN')
         results.append({
             'system': idx,
             'ledger': ledger,
             'evaluation_only_truth': list(truth.active),
         })
-        rec_str = (
-            f"recommend {rec['knob']} @ {rec['dose_percent']:.0f}% "
-            f"(validated risk={rec['validated_failure_rate']:.3f}, wilson_ub={rec['validated_wilson_upper_95']:.3f})"
-            if rec
-            else f"abstained ({', '.join(opt['abstention_reasons'])})"
-        )
+        if rec:
+            if cat == 'PREVENT':
+                rec_str = (
+                    f"[PREVENT] {rec['knob']} @ {rec['dose_percent']:.0f}% "
+                    f"(risk={rec['validated_failure_rate']:.3f}, exact_ub={rec['validated_exact_binomial_upper_95']:.3f})"
+                )
+            else:
+                rec_str = (
+                    f"[{cat}] {rec['knob']} @ {rec['dose_percent']:.0f}% "
+                    f"(risk_red={rec.get('validated_risk_reduction', 0.0)*100:.1f}pp, "
+                    f"lcb={rec.get('validated_risk_reduction_lcb_95', 0.0)*100:.1f}pp, "
+                    f"remaining_risk={rec['remaining_failure_risk']:.3f})"
+                )
+        else:
+            rec_str = f"[ABSTAIN] ({', '.join(opt['abstention_reasons'])})"
         print(
             f"System {idx}: inferred {priors['active_hypothesis']} (p={priors['posterior_probability']:.3f}); "
             f"truth (revealed after investigation) {truth.active}; "

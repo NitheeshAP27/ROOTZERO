@@ -1,36 +1,39 @@
-"""Scientific benchmark harness for ROOTZERO (QUICK and FULL held-out modes).
+"""Scientific benchmark harness for ROOTZERO (Phase 2.5: V1 vs V2 + PREVENT/MITIGATE/ABSTAIN).
 
-Freezes configuration before held-out execution, pairs twins into identical
-resampling clusters, evaluates true risk via independent evaluator replicas,
-and exports machine-readable CSV/JSON artifacts to `results/`.
+Supports:
+- `quick`: 16 development environments (nonlinear held out).
+- `full`: 100 Phase 2 held-out environments (seeds 1000..4009).
+- `fresh`: 100 brand-new Phase 2.5 held-out environments (seeds 1100..4109),
+  evaluating both frozen V1 and revised V2 on identical environments with
+  separate PREVENT / MITIGATE / ABSTAIN metrics and cluster-bootstrap CIs.
 """
 import argparse
 import csv
 import json
-import sys
 import time
 from pathlib import Path
 import numpy as np
 
 from causal_arena.simulator import make_environment, make_twin_pair
-from rootzero.contracts import KNOBS, MAX_DOSE
+from rootzero.contracts import KNOBS
 from evaluation.baselines import run_method
 from evaluation.metrics import (
-    check_environment_feasibility,
     cluster_bootstrap_ci,
-    evaluate_ground_truth_risk,
+    evaluate_ground_truth_paired_outcome,
+    evaluate_oracle_grid_reference,
     step_accuracy_curve,
     subset_f1,
 )
 
 FROZEN_CONFIG = {
-    "version": "phase2-frozen-v1",
+    "version": "phase2.5-frozen-v2",
     "max_experiments": 8,
     "discovery_budget": 12.0,
     "total_cost_budget": 25.0,
     "exhaustive_budget": 65.0,
     "posterior_threshold": 0.90,
     "target_risk": 0.15,
+    "min_mitigation_reduction": 0.10,
     "resolution": 0.01,
     "confidence": 0.95,
     "final_validation_batches": 2,
@@ -44,7 +47,9 @@ ALL_METHODS = [
     ("random_forest_importance", "baseline"),
     ("random_selection", "baseline"),
     ("greedy_selection", "baseline"),
-    ("rootzero_active", "rootzero"),
+    ("rootzero_v1", "v1_frozen"),
+    ("rootzero_active", "rootzero_v2"),
+    ("exhaustive_v1", "v1_reference"),
     ("exhaustive_reference", "reference"),
     ("ablation_no_obs_prior", "ablation"),
     ("ablation_no_abstention", "ablation"),
@@ -52,114 +57,40 @@ ALL_METHODS = [
 
 
 def build_environment_specs(mode: str) -> list[dict]:
-    """Build deterministic, disjoint development (quick) or held-out (full) specs."""
+    """Build deterministic, disjoint environment specs for quick / full / fresh."""
     specs: list[dict] = []
     if mode == "quick":
-        # 16 development environments (nonlinear held completely out)
         for s in range(6):
             _, truth, _ = make_environment(s, "ordinary")
-            specs.append({
-                "env_id": f"ord_dev_{s}",
-                "cluster_id": f"ord_dev_{s}",
-                "family": "ordinary",
-                "seed": s,
-                "active": truth.active,
-                "is_twin": False,
-            })
+            specs.append({"env_id": f"ord_dev_{s}", "cluster_id": f"ord_dev_{s}", "family": "ordinary", "seed": s, "active": truth.active, "is_twin": False, "sim_family": "ordinary"})
         for s in range(6, 9):
-            (a, ta, _), (b, tb, _) = make_twin_pair(s)
-            specs.append({
-                "env_id": f"twin_dev_{s}_A",
-                "cluster_id": f"twin_dev_{s}",
-                "family": "twins",
-                "seed": s,
-                "active": ta.active,
-                "is_twin": True,
-            })
-            specs.append({
-                "env_id": f"twin_dev_{s}_B",
-                "cluster_id": f"twin_dev_{s}",
-                "family": "twins",
-                "seed": s,
-                "active": tb.active,
-                "is_twin": True,
-            })
+            (_, ta, _), (_, tb, _) = make_twin_pair(s)
+            specs.append({"env_id": f"twin_dev_{s}_A", "cluster_id": f"twin_dev_{s}", "family": "twins", "seed": s, "active": ta.active, "is_twin": True, "sim_family": "twins"})
+            specs.append({"env_id": f"twin_dev_{s}_B", "cluster_id": f"twin_dev_{s}", "family": "twins", "seed": s, "active": tb.active, "is_twin": True, "sim_family": "twins"})
         for s in range(15, 17):
-            specs.append({
-                "env_id": f"null_dev_{s}",
-                "cluster_id": f"null_dev_{s}",
-                "family": "null_control",
-                "seed": s,
-                "active": (),
-                "is_twin": False,
-                "sim_family": "ordinary",
-            })
+            specs.append({"env_id": f"null_dev_{s}", "cluster_id": f"null_dev_{s}", "family": "null_control", "seed": s, "active": (), "is_twin": False, "sim_family": "ordinary"})
         for s in (17, 18):
             _, truth, _ = make_environment(s, "ordinary", active=("cache", "logging") if s == 17 else ("database", "workers"))
-            specs.append({
-                "env_id": f"multi_dev_{s}",
-                "cluster_id": f"multi_dev_{s}",
-                "family": "ordinary",
-                "seed": s,
-                "active": truth.active,
-                "is_twin": False,
-            })
+            specs.append({"env_id": f"multi_dev_{s}", "cluster_id": f"multi_dev_{s}", "family": "ordinary", "seed": s, "active": truth.active, "is_twin": False, "sim_family": "ordinary"})
         return specs
 
-    if mode == "full":
-        # 100 held-out environments (80 independent clusters), completely disjoint from dev seeds 0..29
-        for s in range(1000, 1030):
+    if mode in ("full", "fresh"):
+        base = 1000 if mode == "full" else 1100
+        for s in range(base, base + 30):
             _, truth, _ = make_environment(s, "ordinary")
-            specs.append({
-                "env_id": f"ord_{s}",
-                "cluster_id": f"ord_{s}",
-                "family": "ordinary",
-                "seed": s,
-                "active": truth.active,
-                "is_twin": False,
-                "sim_family": "ordinary",
-            })
-        for s in range(2000, 2020):
+            specs.append({"env_id": f"ord_{s}", "cluster_id": f"ord_{s}", "family": "ordinary", "seed": s, "active": truth.active, "is_twin": False, "sim_family": "ordinary"})
+        tbase = 2000 if mode == "full" else 2100
+        for s in range(tbase, tbase + 20):
             (_, ta, _), (_, tb, _) = make_twin_pair(s)
-            specs.append({
-                "env_id": f"twin_{s}_A",
-                "cluster_id": f"twin_{s}",
-                "family": "twins",
-                "seed": s,
-                "active": ta.active,
-                "is_twin": True,
-                "sim_family": "twins",
-            })
-            specs.append({
-                "env_id": f"twin_{s}_B",
-                "cluster_id": f"twin_{s}",
-                "family": "twins",
-                "seed": s,
-                "active": tb.active,
-                "is_twin": True,
-                "sim_family": "twins",
-            })
-        for s in range(3000, 3020):
+            specs.append({"env_id": f"twin_{s}_A", "cluster_id": f"twin_{s}", "family": "twins", "seed": s, "active": ta.active, "is_twin": True, "sim_family": "twins"})
+            specs.append({"env_id": f"twin_{s}_B", "cluster_id": f"twin_{s}", "family": "twins", "seed": s, "active": tb.active, "is_twin": True, "sim_family": "twins"})
+        nbase = 3000 if mode == "full" else 3100
+        for s in range(nbase, nbase + 20):
             _, truth, _ = make_environment(s, "nonlinear")
-            specs.append({
-                "env_id": f"nonlin_{s}",
-                "cluster_id": f"nonlin_{s}",
-                "family": "nonlinear",
-                "seed": s,
-                "active": truth.active,
-                "is_twin": False,
-                "sim_family": "nonlinear",
-            })
-        for s in range(4000, 4010):
-            specs.append({
-                "env_id": f"null_{s}",
-                "cluster_id": f"null_{s}",
-                "family": "null_control",
-                "seed": s,
-                "active": (),
-                "is_twin": False,
-                "sim_family": "ordinary",
-            })
+            specs.append({"env_id": f"nonlin_{s}", "cluster_id": f"nonlin_{s}", "family": "nonlinear", "seed": s, "active": truth.active, "is_twin": False, "sim_family": "nonlinear"})
+        ebase = 4000 if mode == "full" else 4100
+        for s in range(ebase, ebase + 10):
+            specs.append({"env_id": f"null_{s}", "cluster_id": f"null_{s}", "family": "null_control", "seed": s, "active": (), "is_twin": False, "sim_family": "ordinary"})
         return specs
 
     raise ValueError(f"Unknown mode: {mode}")
@@ -178,30 +109,36 @@ def run_benchmark(mode: str = "quick", out_dir: str | Path = "results") -> dict:
     cfg = dict(FROZEN_CONFIG)
     specs = build_environment_specs(mode)
 
-    # Pre-compute ground-truth feasibility & true 7% risk cache per environment
-    env_feasibility: dict[str, tuple[bool, float]] = {}
-    true_07_cache: dict[tuple[str, str], float] = {}
+    # Evaluator-only oracle grid reference (never exposed to engine) + ground-truth outcome cache
+    oracle_refs: dict[str, dict] = {}
+    gt_outcome_cache: dict[tuple[str, str, float], tuple[float, float, float]] = {}
+    t_ora = time.perf_counter()
     for spec in specs:
         sim_fam = spec.get("sim_family", spec["family"])
-        feas, best_r = check_environment_feasibility(
+        ora = evaluate_oracle_grid_reference(
             spec["seed"], sim_fam, spec["active"],
-            target_risk=cfg["target_risk"], eval_replicas=cfg["eval_ground_truth_replicas"],
+            target_risk=cfg["target_risk"],
+            min_mitigation_reduction=cfg["min_mitigation_reduction"],
+            eval_replicas=cfg["eval_ground_truth_replicas"],
         )
-        env_feasibility[spec["env_id"]] = (feas, best_r)
+        oracle_refs[spec["env_id"]] = ora
+        for (k, d), outcome in ora.get("grid_outcomes", {}).items():
+            gt_outcome_cache[(spec["env_id"], k, d)] = outcome
+    print(f"[{mode}] Oracle grid reference computed for {len(specs)} envs in {time.perf_counter() - t_ora:.1f}s", flush=True)
 
     raw_rows: list[dict] = []
     dose07_rows: list[dict] = []
     budget_rows: list[dict] = []
-    ref_doses: dict[str, tuple[str, float] | None] = {}
+    exh_refs: dict[str, tuple[str, float, str] | None] = {}
 
-    # Run exhaustive_reference first (or collect all, then compute dose gap against exhaustive_reference)
     ordered_methods = sorted(ALL_METHODS, key=lambda x: 0 if x[0] == "exhaustive_reference" else 1)
 
-    for method, category in ordered_methods:
+    for m_idx, (method, category) in enumerate(ordered_methods, 1):
+        t_m = time.perf_counter()
         for spec in specs:
             env, truth = _make_spec_env(spec)
             sim_fam = spec.get("sim_family", spec["family"])
-            budget = cfg["exhaustive_budget"] if method == "exhaustive_reference" else cfg["total_cost_budget"]
+            budget = cfg["exhaustive_budget"] if method in ("exhaustive_reference", "exhaustive_v1") else cfg["total_cost_budget"]
             ledger = run_method(
                 method,
                 env,
@@ -222,38 +159,66 @@ def run_benchmark(mode: str = "quick", out_dir: str | Path = "results") -> dict:
             f1 = subset_f1(inferred, truth.active)
             abstained = int(opt["abstained"])
             rec = opt["recommended_intervention"]
-            feas, _ = env_feasibility[spec["env_id"]]
+            dec_cat = opt.get("decision_category", "ABSTAIN")
+            ora = oracle_refs[spec["env_id"]]
+            prev_feas = int(ora["prevent_feasible"])
+            mit_feas = int(ora["mitigate_feasible"])
 
             if rec is not None:
                 rec_knob = rec["knob"]
                 rec_dose = float(rec["dose"])
-                true_risk = evaluate_ground_truth_risk(
-                    spec["seed"], sim_fam, truth.active, rec_knob, rec_dose,
-                    eval_replicas=cfg["eval_ground_truth_replicas"],
-                )
+                gt_key = (spec["env_id"], rec_knob, round(rec_dose, 4))
+                if gt_key not in gt_outcome_cache:
+                    gt_outcome_cache[gt_key] = evaluate_ground_truth_paired_outcome(
+                        spec["seed"], sim_fam, truth.active, rec_knob, rec_dose,
+                        eval_replicas=cfg["eval_ground_truth_replicas"],
+                    )
+                ctrl_r, trt_r, actual_red = gt_outcome_cache[gt_key]
                 valid_knob = (rec_dose == 0.0 and not truth.active) or (rec_knob in truth.active)
-                succ_rec = int(true_risk <= cfg["target_risk"])
-                incorrect_rec = int((true_risk > cfg["target_risk"]) or (rec_dose > 0.0 and rec_knob not in truth.active))
+                is_prevent = int(dec_cat == "PREVENT")
+                is_mitigate = int(dec_cat == "MITIGATE")
+                prevent_ok = int(is_prevent and valid_knob and trt_r <= cfg["target_risk"])
+                mitigate_ok = int(is_mitigate and valid_knob and actual_red >= cfg["min_mitigation_reduction"])
+                if dec_cat == "PREVENT":
+                    incorrect_rec = int(not prevent_ok)
+                elif dec_cat == "MITIGATE":
+                    incorrect_rec = int(not mitigate_ok)
+                else:
+                    # FORCED (no abstention ablation): invalid if neither prevent nor mitigate holds
+                    incorrect_rec = int(not (valid_knob and (trt_r <= cfg["target_risk"] or actual_red >= cfg["min_mitigation_reduction"])))
             else:
                 rec_knob = ""
                 rec_dose = float("nan")
-                true_risk = float("nan")
-                succ_rec = 0
+                trt_r = float("nan")
+                actual_red = float("nan")
+                is_prevent = 0
+                is_mitigate = 0
+                prevent_ok = 0
+                mitigate_ok = 0
                 incorrect_rec = 0
 
             if method == "exhaustive_reference":
-                ref_doses[spec["env_id"]] = (rec_knob, rec_dose) if rec is not None else None
+                exh_refs[spec["env_id"]] = (rec_knob, rec_dose, dec_cat) if rec is not None else None
 
-            ref = ref_doses.get(spec["env_id"])
-            if rec is not None and ref is not None and rec_knob == ref[0]:
+            # Comparable minimum-dose gap: only when same knob & same decision category
+            ref = exh_refs.get(spec["env_id"])
+            if rec is not None and ref is not None and rec_knob == ref[0] and dec_cat == ref[2]:
                 dose_gap = float(rec_dose - ref[1])
                 abs_dose_gap = float(abs(dose_gap))
             else:
                 dose_gap = float("nan")
                 abs_dose_gap = float("nan")
 
-            # Correct decision: succeed on feasible envs, abstain on infeasible envs
-            correct_decision = int((feas and succ_rec == 1) or ((not feas) and abstained == 1))
+            # Oracle grid comparable dose gap (evaluator-only, matching knob & category)
+            if rec is not None and dec_cat == "PREVENT" and rec_knob in ora["oracle_prevent_doses"]:
+                oracle_gap = float(rec_dose - ora["oracle_prevent_doses"][rec_knob])
+                abs_oracle_gap = float(abs(oracle_gap))
+            elif rec is not None and dec_cat == "MITIGATE" and rec_knob in ora["oracle_mitigate_doses"]:
+                oracle_gap = float(rec_dose - ora["oracle_mitigate_doses"][rec_knob])
+                abs_oracle_gap = float(abs(oracle_gap))
+            else:
+                oracle_gap = float("nan")
+                abs_oracle_gap = float("nan")
 
             raw_rows.append({
                 "mode": mode,
@@ -265,23 +230,31 @@ def run_benchmark(mode: str = "quick", out_dir: str | Path = "results") -> dict:
                 "seed": spec["seed"],
                 "truth_active": "|".join(truth.active),
                 "n_true_causes": len(truth.active),
-                "feasible": int(feas),
+                "oracle_prevent_feasible": prev_feas,
+                "oracle_mitigate_feasible": mit_feas,
                 "inferred_active": "|".join(inferred),
                 "posterior_prob": float(priors["posterior_probability"]),
                 "exact_subset_acc": exact_acc,
                 "inclusion_f1": f1,
+                "decision_category": dec_cat,
+                "is_prevent": is_prevent,
+                "is_mitigate": is_mitigate,
                 "abstained": abstained,
                 "coverage": 1 - abstained,
+                "prevent_success": prevent_ok,
+                "prevent_success_feasible": prevent_ok if prev_feas else float("nan"),
+                "mitigate_success": mitigate_ok,
+                "mitigate_success_feasible": mitigate_ok if mit_feas else float("nan"),
+                "incorrect_rec": incorrect_rec,
                 "rec_knob": rec_knob,
                 "rec_dose": rec_dose,
-                "true_risk_at_rec": true_risk,
-                "success_all": succ_rec,
-                "success_feasible": succ_rec if feas else float("nan"),
-                "success_conditional": float(succ_rec) if abstained == 0 else float("nan"),
-                "incorrect_rec": incorrect_rec,
-                "correct_decision": correct_decision,
+                "true_risk_at_rec": trt_r,
+                "actual_risk_reduction": actual_red,
+                "actual_risk_reduction_all": actual_red if not np.isnan(actual_red) else 0.0,
                 "dose_gap_vs_exhaustive": dose_gap,
                 "abs_dose_gap_vs_exhaustive": abs_dose_gap,
+                "dose_gap_vs_oracle": oracle_gap,
+                "abs_dose_gap_vs_oracle": abs_oracle_gap,
                 "discovery_cost": float(bud["discovery_cost"]),
                 "dose_response_cost": float(bud["dose_response_cost"]),
                 "validation_cost": float(bud["validation_cost"]),
@@ -291,9 +264,8 @@ def run_benchmark(mode: str = "quick", out_dir: str | Path = "results") -> dict:
                 "runtime_sec": float(ledger["metadata"].get("runtime_sec", 0.0)),
             })
 
-            # Collect budget curve rows for Bayesian/sequential methods
             if method in (
-                "rootzero_active", "random_selection", "greedy_selection",
+                "rootzero_active", "rootzero_v1", "random_selection", "greedy_selection",
                 "ablation_no_obs_prior", "ablation_no_abstention", "exhaustive_reference"
             ):
                 for pt in step_accuracy_curve(ledger, truth.active, max_steps=cfg["max_experiments"]):
@@ -308,18 +280,17 @@ def run_benchmark(mode: str = "quick", out_dir: str | Path = "results") -> dict:
                         "f1": pt["f1"],
                     })
 
-            # Collect 7% dose prediction accuracy rows
             for knob, dr in ledger["dose_response"].items():
                 p07 = dr.get("prediction_07")
                 if not p07:
                     continue
-                cache_key = (spec["env_id"], knob)
-                if cache_key not in true_07_cache:
-                    true_07_cache[cache_key] = evaluate_ground_truth_risk(
+                cache_key = (spec["env_id"], knob, 0.07)
+                if cache_key not in gt_outcome_cache:
+                    gt_outcome_cache[cache_key] = evaluate_ground_truth_paired_outcome(
                         spec["seed"], sim_fam, truth.active, knob, 0.07,
                         eval_replicas=cfg["eval_ground_truth_replicas"],
                     )
-                t07 = true_07_cache[cache_key]
+                t07 = gt_outcome_cache[cache_key][1]
                 ci = p07["failure_rate_ci_95"]
                 dose07_rows.append({
                     "method": method,
@@ -340,11 +311,16 @@ def run_benchmark(mode: str = "quick", out_dir: str | Path = "results") -> dict:
                     "mismatch_warning": int(dr.get("mismatch_warning", False)),
                 })
 
-    # Compute clustered-bootstrap summaries per (method, family) and (method, ALL)
+        print(f"  [{m_idx}/{len(ordered_methods)}] {method:25s} finished in {time.perf_counter() - t_m:.1f}s", flush=True)
+
     summary_metrics = [
-        "exact_subset_acc", "inclusion_f1", "success_all", "success_feasible",
-        "success_conditional", "abstained", "coverage", "incorrect_rec",
-        "correct_decision", "dose_gap_vs_exhaustive", "abs_dose_gap_vs_exhaustive",
+        "exact_subset_acc", "inclusion_f1",
+        "is_prevent", "prevent_success", "prevent_success_feasible",
+        "is_mitigate", "mitigate_success", "mitigate_success_feasible",
+        "abstained", "coverage", "incorrect_rec",
+        "actual_risk_reduction", "actual_risk_reduction_all", "rec_dose",
+        "dose_gap_vs_exhaustive", "abs_dose_gap_vs_exhaustive",
+        "dose_gap_vs_oracle", "abs_dose_gap_vs_oracle",
         "total_cost", "total_batches", "total_replicas", "runtime_sec",
     ]
     families_all = sorted({r["family"] for r in raw_rows}) + ["ALL"]
@@ -373,7 +349,6 @@ def run_benchmark(mode: str = "quick", out_dir: str | Path = "results") -> dict:
                 row[f"{metric}_ci_high"] = hi
             summary_rows.append(row)
 
-    # Save CSVs and manifest
     _write_csv(out_path / "benchmark_raw.csv", raw_rows)
     _write_csv(out_path / "benchmark_summary.csv", summary_rows)
     _write_csv(out_path / "budget_curves.csv", budget_rows)
@@ -409,8 +384,8 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run ROOTZERO Phase 2 benchmark.")
-    parser.add_argument("--mode", choices=("quick", "full"), default="quick")
+    parser = argparse.ArgumentParser(description="Run ROOTZERO Phase 2.5 benchmark.")
+    parser.add_argument("--mode", choices=("quick", "full", "fresh"), default="quick")
     parser.add_argument("--out-dir", default="results")
     args = parser.parse_args()
     res = run_benchmark(mode=args.mode, out_dir=args.out_dir)
@@ -419,11 +394,12 @@ def main():
     for row in res["summary"]:
         if row["family"] == "ALL":
             print(
-                f"  {row['method']:26s}: acc={row['exact_subset_acc_mean']:.3f} "
-                f"f1={row['inclusion_f1_mean']:.3f} "
-                f"succ_all={row['success_all_mean']:.3f} "
-                f"sel_acc={row['success_conditional_mean']:.3f} "
+                f"  {row['method']:25s}: acc={row['exact_subset_acc_mean']:.3f} "
+                f"prev={row['prevent_success_mean']:.3f} "
+                f"mit={row['mitigate_success_mean']:.3f} "
                 f"abst={row['abstained_mean']:.3f} "
+                f"incorr={row['incorrect_rec_mean']:.3f} "
+                f"risk_red={row['actual_risk_reduction_mean']:.3f} "
                 f"cost={row['total_cost_mean']:.2f}"
             )
 

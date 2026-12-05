@@ -129,6 +129,7 @@ def run_observational_regression(
     *,
     total_cost_budget: float = 25.0,
     target_risk: float = 0.15,
+    enable_mitigation: bool = True,
     resolution: float = 0.01,
     seed: int = 0,
 ) -> dict:
@@ -167,7 +168,7 @@ def run_observational_regression(
         active, obs_summary, method_name="regression", scores_by_knob=scores
     )
     opt = MinimumInterventionOptimizer(
-        target_risk=target_risk, resolution=resolution, seed=seed
+        target_risk=target_risk, enable_mitigation=enable_mitigation, resolution=resolution, seed=seed
     ).optimize(env, disc, cost_budget=total_cost_budget)
     ledger = build_evidence_ledger(
         disc, opt,
@@ -185,6 +186,7 @@ def run_random_forest_baseline(
     *,
     total_cost_budget: float = 25.0,
     target_risk: float = 0.15,
+    enable_mitigation: bool = True,
     resolution: float = 0.01,
     seed: int = 0,
 ) -> dict:
@@ -224,7 +226,7 @@ def run_random_forest_baseline(
         active, obs_summary, method_name="random_forest", scores_by_knob=scores
     )
     opt = MinimumInterventionOptimizer(
-        target_risk=target_risk, resolution=resolution, seed=seed
+        target_risk=target_risk, enable_mitigation=enable_mitigation, resolution=resolution, seed=seed
     ).optimize(env, disc, cost_budget=total_cost_budget)
     ledger = build_evidence_ledger(
         disc, opt,
@@ -241,6 +243,7 @@ def run_exhaustive_reference(
     env: Environment,
     *,
     target_risk: float = 0.15,
+    enable_mitigation: bool = True,
     resolution: float = 0.01,
     total_cost_budget: float = 65.0,
     seed: int = 0,
@@ -280,6 +283,7 @@ def run_exhaustive_reference(
     # Dense probe grid (0, .05, .10, .15, .20, .25, .30) + locked 48-replica validation
     opt = MinimumInterventionOptimizer(
         target_risk=target_risk,
+        enable_mitigation=enable_mitigation,
         resolution=resolution,
         probe_doses=(0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30),
         extension_doses=(),
@@ -310,47 +314,56 @@ def run_method(
     discovery_budget: float = 12.0,
     total_cost_budget: float = 25.0,
     target_risk: float = 0.15,
+    enable_mitigation: bool = True,
     resolution: float = 0.01,
     seed: int = 0,
 ) -> dict:
-    """Unified runner for all 6 benchmark methods and ablations."""
+    """Unified runner for all competing methods, frozen V1, and ablations."""
     t0 = time.perf_counter()
     if method == "observational_regression":
-        return run_observational_regression(env, total_cost_budget=total_cost_budget, target_risk=target_risk, resolution=resolution, seed=seed)
+        return run_observational_regression(env, total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=enable_mitigation, resolution=resolution, seed=seed)
     if method == "random_forest_importance":
-        return run_random_forest_baseline(env, total_cost_budget=total_cost_budget, target_risk=target_risk, resolution=resolution, seed=seed)
+        return run_random_forest_baseline(env, total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=enable_mitigation, resolution=resolution, seed=seed)
     if method == "exhaustive_reference":
-        return run_exhaustive_reference(env, target_risk=target_risk, resolution=resolution, total_cost_budget=max(65.0, total_cost_budget), seed=seed)
+        return run_exhaustive_reference(env, target_risk=target_risk, enable_mitigation=enable_mitigation, resolution=resolution, total_cost_budget=max(65.0, total_cost_budget), seed=seed)
+    if method == "exhaustive_v1":
+        return run_exhaustive_reference(env, target_risk=target_risk, enable_mitigation=False, resolution=resolution, total_cost_budget=max(65.0, total_cost_budget), seed=seed)
 
     if method == "random_selection":
         ledger = run_investigation(
             env, policy="random", max_experiments=max_experiments, discovery_budget=discovery_budget,
-            total_cost_budget=total_cost_budget, target_risk=target_risk, resolution=resolution,
-            use_observational_prior=True, allow_abstention=True, seed=seed,
+            total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=enable_mitigation,
+            resolution=resolution, use_observational_prior=True, allow_abstention=True, seed=seed,
         )
     elif method == "greedy_selection":
         ledger = run_investigation(
             env, policy="greedy", max_experiments=max_experiments, discovery_budget=discovery_budget,
-            total_cost_budget=total_cost_budget, target_risk=target_risk, resolution=resolution,
-            use_observational_prior=True, allow_abstention=True, seed=seed,
+            total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=enable_mitigation,
+            resolution=resolution, use_observational_prior=True, allow_abstention=True, seed=seed,
         )
-    elif method == "rootzero_active":
+    elif method in ("rootzero_active", "rootzero_v2"):
         ledger = run_investigation(
             env, policy="active", max_experiments=max_experiments, discovery_budget=discovery_budget,
-            total_cost_budget=total_cost_budget, target_risk=target_risk, resolution=resolution,
-            use_observational_prior=True, allow_abstention=True, seed=seed,
+            total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=True,
+            resolution=resolution, use_observational_prior=True, allow_abstention=True, seed=seed,
+        )
+    elif method == "rootzero_v1":
+        ledger = run_investigation(
+            env, policy="active", max_experiments=max_experiments, discovery_budget=discovery_budget,
+            total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=False,
+            resolution=resolution, use_observational_prior=True, allow_abstention=True, seed=seed,
         )
     elif method == "ablation_no_obs_prior":
         ledger = run_investigation(
             env, policy="active", max_experiments=max_experiments, discovery_budget=discovery_budget,
-            total_cost_budget=total_cost_budget, target_risk=target_risk, resolution=resolution,
-            use_observational_prior=False, allow_abstention=True, seed=seed,
+            total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=enable_mitigation,
+            resolution=resolution, use_observational_prior=False, allow_abstention=True, seed=seed,
         )
     elif method == "ablation_no_abstention":
         ledger = run_investigation(
             env, policy="active", max_experiments=max_experiments, discovery_budget=discovery_budget,
-            total_cost_budget=total_cost_budget, target_risk=target_risk, resolution=resolution,
-            use_observational_prior=True, allow_abstention=False, seed=seed,
+            total_cost_budget=total_cost_budget, target_risk=target_risk, enable_mitigation=enable_mitigation,
+            resolution=resolution, use_observational_prior=True, allow_abstention=False, seed=seed,
         )
     else:
         raise ValueError(f"Unknown method: {method}")

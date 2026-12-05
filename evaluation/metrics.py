@@ -21,6 +21,23 @@ def subset_f1(predicted: list[str] | tuple[str, ...], truth_active: tuple[str, .
     return float(2.0 * prec * rec / (prec + rec))
 
 
+def evaluate_ground_truth_paired_outcome(
+    seed: int,
+    family: str,
+    active: tuple[str, ...],
+    knob: str,
+    dose: float,
+    *,
+    eval_replicas: int = 200,
+) -> tuple[float, float, float]:
+    """Evaluator-only independent check returning (ctrl_risk, trt_risk, paired_risk_reduction)."""
+    env, _, _ = make_environment(seed, family, active=active, replicas=eval_replicas)
+    tr = env.do(knob, float(dose))
+    ctrl_risk = float(np.mean(tr.control_latency > 150.0))
+    trt_risk = float(np.mean(tr.treated_failures))
+    return ctrl_risk, trt_risk, float(ctrl_risk - trt_risk)
+
+
 def evaluate_ground_truth_risk(
     seed: int,
     family: str,
@@ -31,9 +48,62 @@ def evaluate_ground_truth_risk(
     eval_replicas: int = 200,
 ) -> float:
     """Evaluator-only independent check of true failure probability at (knob, dose)."""
+    _, trt_risk, _ = evaluate_ground_truth_paired_outcome(
+        seed, family, active, knob, dose, eval_replicas=eval_replicas
+    )
+    return trt_risk
+
+
+def evaluate_oracle_grid_reference(
+    seed: int,
+    family: str,
+    active: tuple[str, ...],
+    *,
+    target_risk: float = 0.15,
+    min_mitigation_reduction: float = 0.10,
+    eval_replicas: int = 200,
+) -> dict:
+    """Evaluator-only unbudgeted oracle grid reference across (0.05..0.30)."""
+    if not active:
+        r_base = evaluate_ground_truth_risk(seed, family, active, KNOBS[0], 0.0, eval_replicas=eval_replicas)
+        return {
+            "prevent_feasible": bool(r_base <= target_risk),
+            "mitigate_feasible": False,
+            "best_risk_at_max": r_base,
+            "best_reduction_at_max": 0.0,
+            "oracle_prevent_doses": {},
+            "oracle_mitigate_doses": {},
+        }
+
+    oracle_prevent: dict[str, float] = {}
+    oracle_mitigate: dict[str, float] = {}
+    best_r = 1.0
+    best_red = 0.0
+    grid = (0.05, 0.10, 0.15, 0.20, 0.25, MAX_DOSE)
     env, _, _ = make_environment(seed, family, active=active, replicas=eval_replicas)
-    tr = env.do(knob, float(dose))
-    return float(np.mean(tr.treated_failures))
+    outcomes: dict[tuple[str, float], tuple[float, float, float]] = {}
+    for k in active:
+        for d in grid:
+            tr = env.do(k, float(d))
+            ctrl_r = float(np.mean(tr.control_latency > 150.0))
+            trt_r = float(np.mean(tr.treated_failures))
+            red = float(ctrl_r - trt_r)
+            outcomes[(k, round(float(d), 4))] = (ctrl_r, trt_r, red)
+            best_r = min(best_r, trt_r)
+            best_red = max(best_red, red)
+            if k not in oracle_prevent and trt_r <= target_risk:
+                oracle_prevent[k] = d
+            if k not in oracle_mitigate and red >= min_mitigation_reduction:
+                oracle_mitigate[k] = d
+    return {
+        "prevent_feasible": len(oracle_prevent) > 0,
+        "mitigate_feasible": len(oracle_mitigate) > 0,
+        "best_risk_at_max": float(best_r),
+        "best_reduction_at_max": float(best_red),
+        "oracle_prevent_doses": oracle_prevent,
+        "oracle_mitigate_doses": oracle_mitigate,
+        "grid_outcomes": outcomes,
+    }
 
 
 def check_environment_feasibility(

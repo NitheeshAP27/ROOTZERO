@@ -245,7 +245,15 @@ class BayesianInvestigator:
         prior_precision = np.eye(4) / self.prior_sd**2
         self.precision = prior_precision + factor * (self.precision - prior_precision)
         self.information *= factor
-        lw = self.prior_logw + factor * (self.logw - self.prior_logw)
+        # Recompute hypothesis log-weights consistently from tempered regression sufficient statistics
+        _, logdet0 = np.linalg.slogdet(prior_precision)
+        V = np.linalg.inv(self.precision)
+        m = np.einsum('hij,hj->hi', V, self.information)
+        lw = np.empty(len(MASKS), dtype=float)
+        for h in range(len(MASKS)):
+            _, logdet_h = np.linalg.slogdet(self.precision[h])
+            quad = float(self.information[h] @ m[h])
+            lw[h] = self.prior_logw[h] + 0.5 * (logdet0 - logdet_h + quad)
         self.logw = lw - logsumexp(lw)
         self._cusum_pos = 0.0
         self._cusum_neg = 0.0

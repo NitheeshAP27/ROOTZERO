@@ -19,13 +19,14 @@ from evaluation.metrics import subset_f1
 def run_drift_benchmark(
     *,
     n_envs: int = 20,
-    seed_start: int = 5000,
+    seed_start: int = 6000,
     cusum_threshold: float = 4.5,
-    temper_factor: float = 0.25,
+    temper_factor: float = 0.05,
     pre_drift_monitor_steps: int = 5,
     max_post_drift_monitor_steps: int = 10,
     recovery_max_experiments: int = 8,
     target_risk: float = 0.15,
+    enable_mitigation: bool = True,
     out_dir: str | Path = "results",
 ) -> dict:
     t0 = time.perf_counter()
@@ -130,16 +131,12 @@ def run_drift_benchmark(
                 detection_delay = d_step
                 break
 
-        # Automatic adaptation: temper stale evidence + replay recent post-shift trials + reinvestigate
+        # Automatic adaptation: consistent power-posterior tempering + weighted replay of post-shift trials + reinvestigate
         recovery_experiments = 0
         experiments_to_correct_map = None
         if detected:
             inv.temper(factor=temper_factor)
-            # If any single marginal inclusion remains locked near 1.0 (>0.85), apply one more tempering step
-            if max(inv.inclusion().values()) > 0.85:
-                inv.temper(factor=temper_factor)
-            # Weighted evidence replay: re-apply the alarming observation(s) at full post-alarm weight
-            for atr in alarm_trials[-2:]:
+            for atr in alarm_trials:
                 inv.update(atr, scores={atr.knob: 1.0}, stage="replay_post_alarm")
             for r_step in range(1, recovery_max_experiments + 1):
                 if inv.top()[1] >= 0.90 and r_step > 2:
@@ -182,20 +179,32 @@ def run_drift_benchmark(
             "model_mismatch_warning": False,
         }
         opt_post = MinimumInterventionOptimizer(
-            target_risk=target_risk, resolution=0.01, seed=42
+            target_risk=target_risk,
+            enable_mitigation=enable_mitigation,
+            resolution=0.01,
+            seed=42,
         ).optimize(env, disc_post, cost_budget=18.0)
 
         rec = opt_post["recommended_intervention"]
+        cat = opt_post.get("decision_category", "ABSTAIN")
         if rec is not None:
             # Evaluate true post-drift risk on 200 fresh replicas via an identical post-drift sandbox
             _, _, eval_sb = make_environment(seed, "drift", active=init_active, replicas=200)
             eval_sb._change_regime()
-            true_post_risk = float(np.mean(eval_sb.do(rec["knob"], rec["dose"]).treated_failures))
-            post_succ = int(true_post_risk <= target_risk and rec["knob"] in post_truth_active)
+            eval_tr = eval_sb.do(rec["knob"], rec["dose"])
+            true_post_risk = float(np.mean(eval_tr.treated_failures))
+            true_post_red = float(np.mean(eval_tr.control_latency > 150.0) - true_post_risk)
+            if cat == "PREVENT":
+                post_succ = int(true_post_risk <= target_risk and rec["knob"] in post_truth_active)
+            elif cat == "MITIGATE":
+                post_succ = int(true_post_red >= 0.10 and rec["knob"] in post_truth_active)
+            else:
+                post_succ = 0
             rec_knob = rec["knob"]
             rec_dose = float(rec["dose"])
         else:
             true_post_risk = float("nan")
+            true_post_red = float("nan")
             post_succ = 0
             rec_knob = ""
             rec_dose = float("nan")
@@ -214,10 +223,12 @@ def run_drift_benchmark(
             "post_posterior_prob": post_conf,
             "post_subset_acc": post_acc,
             "post_f1": post_f1,
+            "post_decision_category": cat,
             "post_abstained": int(opt_post["abstained"]),
             "post_rec_knob": rec_knob,
             "post_rec_dose": rec_dose,
             "post_true_risk": true_post_risk,
+            "post_true_risk_reduction": true_post_red,
             "post_intervention_success": post_succ,
             "post_conditional_success": float(post_succ) if not opt_post["abstained"] else float("nan"),
         })
@@ -225,20 +236,27 @@ def run_drift_benchmark(
     _write_csv(out_path / "drift_results.csv", rows)
     _write_csv(out_path / "drift_trajectory_sample.csv", trajectory_rows)
 
+    def _safe_mean(vals):
+        clean = [float(v) for v in vals if v is not None and not np.isnan(v)]
+        return float(np.mean(clean)) if clean else None
+
     summary = {
         "n_envs": n_envs,
+        "seed_start": seed_start,
         "cusum_threshold": cusum_threshold,
         "temper_factor": temper_factor,
         "false_alarm_rate": float(np.mean([r["false_alarm"] for r in rows])),
         "detection_rate": float(np.mean([r["detected"] for r in rows])),
-        "mean_detection_delay_steps": float(np.nanmean([r["detection_delay"] for r in rows])),
+        "mean_detection_delay_steps": _safe_mean([r["detection_delay"] for r in rows]),
         "mean_recovery_experiments": float(np.mean([r["recovery_experiments"] for r in rows])),
-        "mean_experiments_to_correct_map": float(np.nanmean([r["experiments_to_correct_map"] for r in rows])),
+        "mean_experiments_to_correct_map": _safe_mean([r["experiments_to_correct_map"] for r in rows]),
         "post_drift_subset_accuracy": float(np.mean([r["post_subset_acc"] for r in rows])),
         "post_drift_f1": float(np.mean([r["post_f1"] for r in rows])),
+        "post_drift_prevention_rate": float(np.mean([r["post_decision_category"] == "PREVENT" for r in rows])),
+        "post_drift_mitigation_rate": float(np.mean([r["post_decision_category"] == "MITIGATE" for r in rows])),
         "post_drift_abstention_rate": float(np.mean([r["post_abstained"] for r in rows])),
         "post_drift_intervention_success": float(np.mean([r["post_intervention_success"] for r in rows])),
-        "post_drift_conditional_success": float(np.nanmean([r["post_conditional_success"] for r in rows])),
+        "post_drift_conditional_success": _safe_mean([r["post_conditional_success"] for r in rows]),
         "runtime_sec": time.perf_counter() - t0,
     }
     return summary

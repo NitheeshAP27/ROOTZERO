@@ -52,6 +52,47 @@ def exact_binomial_upper_bound(k: int, n: int, confidence: float = 0.95) -> floa
     return float(beta_dist.ppf(confidence, k + 1, n - k))
 
 
+def paired_risk_reduction_lcb(
+    n_rescued: int,
+    n_harmed: int,
+    n: int,
+    confidence: float = 0.95,
+) -> float:
+    """One-sided Agresti-Min / Bonett-Price adjusted paired risk-reduction lower bound.
+
+    Models matched paired episode differences d_i = 1[ctrl_fail] - 1[trt_fail] in {-1, 0, +1}
+    with +0.5 continuity adjustment per 2x2 cell (+2 to n) to avoid zero-variance collapse,
+    and Student-t_{n-1} quantile for finite-sample conservatism.
+    """
+    if n <= 1:
+        return -1.0
+    n_adj = float(n + 2)
+    diff = float(n_rescued - n_harmed)
+    delta_adj = diff / n_adj
+    var_sum = float(n_rescued + n_harmed + 1) - (diff**2) / n_adj
+    se_adj = float(np.sqrt(max(var_sum, 1e-12) / (n_adj * (n_adj - 1.0))))
+    tcrit = float(student_t.ppf(confidence, df=n - 1))
+    return float(max(-1.0, delta_adj - tcrit * se_adj))
+
+
+def paired_risk_reduction_ci(
+    n_rescued: int,
+    n_harmed: int,
+    n: int,
+    confidence: float = 0.95,
+) -> tuple[float, float]:
+    """Two-sided adjusted paired confidence interval for absolute risk reduction."""
+    if n <= 1:
+        return (-1.0, 1.0)
+    n_adj = float(n + 2)
+    diff = float(n_rescued - n_harmed)
+    delta_adj = diff / n_adj
+    var_sum = float(n_rescued + n_harmed + 1) - (diff**2) / n_adj
+    se_adj = float(np.sqrt(max(var_sum, 1e-12) / (n_adj * (n_adj - 1.0))))
+    tcrit = float(student_t.ppf(0.5 + confidence / 2.0, df=n - 1))
+    return (float(max(-1.0, delta_adj - tcrit * se_adj)), float(min(1.0, delta_adj + tcrit * se_adj)))
+
+
 def _mean_ci(values: np.ndarray, confidence: float = 0.95) -> tuple[float, float, tuple[float, float]]:
     n = len(values)
     mean = float(np.mean(values))
@@ -109,10 +150,12 @@ class DoseResponseModel:
         self._doses: np.ndarray = np.array([], dtype=float)
         self._observed: list[dict] = []
         self._risk_curve: np.ndarray = np.array([], dtype=float)
+        self._risk_red_curve: np.ndarray = np.array([], dtype=float)
         self._latency_curve: np.ndarray = np.array([], dtype=float)
         self._benefit_curve: np.ndarray = np.array([], dtype=float)
         self._downstream_curves: dict[str, np.ndarray] = {}
         self._boot_risk: np.ndarray = np.array([], dtype=float)
+        self._boot_risk_red: np.ndarray = np.array([], dtype=float)
         self._boot_latency: np.ndarray = np.array([], dtype=float)
         self._boot_benefit: np.ndarray = np.array([], dtype=float)
         self._boot_downstream: dict[str, np.ndarray] = {}
@@ -170,9 +213,17 @@ class DoseResponseModel:
 
     def _summarize_bucket(self, b: _DoseBucket) -> dict:
         n = len(b.treated_latency)
+        ctrl_failures = b.control_latency > SLO_MS
         failures = b.treated_latency > SLO_MS
         k_fail = int(np.sum(failures))
+        k_ctrl_fail = int(np.sum(ctrl_failures))
+        n_rescued = int(np.sum(ctrl_failures & (~failures)))
+        n_harmed = int(np.sum((~ctrl_failures) & failures))
         rate = float(k_fail / n)
+        ctrl_rate = float(k_ctrl_fail / n)
+        risk_red = float((n_rescued - n_harmed) / n)
+        risk_red_lcb = paired_risk_reduction_lcb(n_rescued, n_harmed, n, self.confidence)
+        risk_red_ci = paired_risk_reduction_ci(n_rescued, n_harmed, n, self.confidence)
         ci_low, ci_high = wilson_interval(k_fail, n, self.confidence)
         ub = wilson_upper_bound(k_fail, n, self.confidence)
 
@@ -202,6 +253,13 @@ class DoseResponseModel:
             "n": int(n),
             "cost": float(b.total_cost),
             "failures": k_fail,
+            "control_failures": k_ctrl_fail,
+            "control_failure_rate": ctrl_rate,
+            "rescued_count": n_rescued,
+            "harmed_count": n_harmed,
+            "paired_risk_reduction": risk_red,
+            "paired_risk_reduction_lcb_95": risk_red_lcb,
+            "paired_risk_reduction_ci_95": [float(risk_red_ci[0]), float(risk_red_ci[1])],
             "failure_rate": rate,
             "failure_rate_ci_95": [ci_low, ci_high],
             "failure_rate_upper_95": ub,
@@ -274,9 +332,10 @@ class DoseResponseModel:
             "non_monotone_risk_pairs": non_mono_pairs,
         }
 
-    def _fit_single(self, rates: np.ndarray, lats: np.ndarray, bens: np.ndarray, down: dict[str, np.ndarray], weights: np.ndarray):
+    def _fit_single(self, rates: np.ndarray, risk_reds: np.ndarray, lats: np.ndarray, bens: np.ndarray, down: dict[str, np.ndarray], weights: np.ndarray):
         if self.monotone_supported:
             r_curve = np.clip(pava_nonincreasing(rates, weights), 0.0, 1.0)
+            rr_curve = np.clip(pava_nondecreasing(risk_reds, weights), -1.0, 1.0)
             l_curve = pava_nonincreasing(lats, weights)
             b_curve = pava_nondecreasing(bens, weights)
             d_curves = {name: pava_nondecreasing(vals, weights) for name, vals in down.items()}
@@ -285,14 +344,19 @@ class DoseResponseModel:
             pooled_r = float(np.average(rates, weights=weights))
             pooled_l = float(np.average(lats, weights=weights))
             r_curve = np.full_like(rates, pooled_r)
+            rr_curve = np.zeros_like(risk_reds)
             l_curve = np.full_like(lats, pooled_l)
             b_curve = np.zeros_like(bens)
             d_curves = {name: np.zeros_like(vals) for name, vals in down.items()}
-        return r_curve, l_curve, b_curve, d_curves
+        return r_curve, rr_curve, l_curve, b_curve, d_curves
 
     def _fit_curves_and_bootstrap(self) -> None:
         ns = np.array([len(b.treated_latency) for b in self._buckets], dtype=float)
         rates = np.array([float(np.mean(b.treated_latency > SLO_MS)) for b in self._buckets], dtype=float)
+        risk_reds = np.array([
+            float(np.mean((b.control_latency > SLO_MS).astype(float) - (b.treated_latency > SLO_MS).astype(float)))
+            for b in self._buckets
+        ], dtype=float)
         lats = np.array([float(np.mean(b.treated_latency)) for b in self._buckets], dtype=float)
         bens = np.array([float(np.mean(b.control_latency - b.treated_latency)) for b in self._buckets], dtype=float)
         down = {
@@ -303,19 +367,21 @@ class DoseResponseModel:
             for idx, name in enumerate(DOWNSTREAM_COLS)
         }
 
-        self._risk_curve, self._latency_curve, self._benefit_curve, self._downstream_curves = self._fit_single(
-            rates, lats, bens, down, ns
+        self._risk_curve, self._risk_red_curve, self._latency_curve, self._benefit_curve, self._downstream_curves = self._fit_single(
+            rates, risk_reds, lats, bens, down, ns
         )
 
         m = len(self._buckets)
         B = self.n_bootstrap
         self._boot_risk = np.empty((B, m), dtype=float)
+        self._boot_risk_red = np.empty((B, m), dtype=float)
         self._boot_latency = np.empty((B, m), dtype=float)
         self._boot_benefit = np.empty((B, m), dtype=float)
         self._boot_downstream = {name: np.empty((B, m), dtype=float) for name in DOWNSTREAM_COLS}
 
         for b_idx in range(B):
             b_rates = np.empty(m, dtype=float)
+            b_risk_reds = np.empty(m, dtype=float)
             b_lats = np.empty(m, dtype=float)
             b_bens = np.empty(m, dtype=float)
             b_down = {name: np.empty(m, dtype=float) for name in DOWNSTREAM_COLS}
@@ -325,13 +391,15 @@ class DoseResponseModel:
                 trt = bucket.treated_latency[idx_s]
                 ctrl = bucket.control_latency[idx_s]
                 b_rates[j] = float(np.mean(trt > SLO_MS))
+                b_risk_reds[j] = float(np.mean((ctrl > SLO_MS).astype(float) - (trt > SLO_MS).astype(float)))
                 b_lats[j] = float(np.mean(trt))
                 b_bens[j] = float(np.mean(ctrl - trt))
                 for col_idx, name in enumerate(DOWNSTREAM_COLS):
                     b_down[name][j] = float(np.mean(bucket.control_metrics[idx_s, col_idx] - bucket.treated_metrics[idx_s, col_idx]))
 
-            rc, lc, bc, dc = self._fit_single(b_rates, b_lats, b_bens, b_down, ns)
+            rc, rrc, lc, bc, dc = self._fit_single(b_rates, b_risk_reds, b_lats, b_bens, b_down, ns)
             self._boot_risk[b_idx] = rc
+            self._boot_risk_red[b_idx] = rrc
             self._boot_latency[b_idx] = lc
             self._boot_benefit[b_idx] = bc
             for name in DOWNSTREAM_COLS:
@@ -352,6 +420,7 @@ class DoseResponseModel:
 
         # Piecewise-linear interpolation on fitted curve & bootstrap curves
         risk_pt = float(np.interp(d_clamped, self._doses, self._risk_curve))
+        rr_pt = float(np.interp(d_clamped, self._doses, self._risk_red_curve))
         lat_pt = float(np.interp(d_clamped, self._doses, self._latency_curve))
         ben_pt = float(np.interp(d_clamped, self._doses, self._benefit_curve))
 
@@ -362,10 +431,12 @@ class DoseResponseModel:
             d0, d1 = float(self._doses[idx]), float(self._doses[idx + 1])
             w = (d_clamped - d0) / (d1 - d0) if d1 > d0 else 0.0
             r_samples = (1.0 - w) * self._boot_risk[:, idx] + w * self._boot_risk[:, idx + 1]
+            rr_samples = (1.0 - w) * self._boot_risk_red[:, idx] + w * self._boot_risk_red[:, idx + 1]
             l_samples = (1.0 - w) * self._boot_latency[:, idx] + w * self._boot_latency[:, idx + 1]
             b_samples = (1.0 - w) * self._boot_benefit[:, idx] + w * self._boot_benefit[:, idx + 1]
         else:
             r_samples = self._boot_risk[:, 0]
+            rr_samples = self._boot_risk_red[:, 0]
             l_samples = self._boot_latency[:, 0]
             b_samples = self._boot_benefit[:, 0]
 
@@ -382,6 +453,19 @@ class DoseResponseModel:
         if extrapolated and d > max_obs:
             # Never extrapolate risk downward beyond highest tested dose
             r_upper = max(r_upper, float(self._observed[-1]["failure_rate_upper_95"]))
+
+        rr_ci = [float(np.quantile(rr_samples, alpha / 2.0)), float(np.quantile(rr_samples, 1.0 - alpha / 2.0))]
+        boot_rr_lower = float(np.quantile(rr_samples, alpha))
+        obs_rr_lcbs = np.array([o["paired_risk_reduction_lcb_95"] for o in self._observed], dtype=float)
+        if self.monotone_supported:
+            obs_rr_lcbs = pava_nondecreasing(obs_rr_lcbs, np.ones_like(obs_rr_lcbs))
+        else:
+            obs_rr_lcbs = np.full_like(obs_rr_lcbs, float(np.min(obs_rr_lcbs)))
+        rr_lcb_interp = float(np.interp(d_clamped, self._doses, obs_rr_lcbs))
+        rr_lower = min(boot_rr_lower, rr_lcb_interp)
+        if d <= 0.0:
+            rr_pt = 0.0
+            rr_lower = min(0.0, rr_lower)
 
         l_ci = [float(np.quantile(l_samples, alpha / 2.0)), float(np.quantile(l_samples, 1.0 - alpha / 2.0))]
         b_ci = [float(np.quantile(b_samples, alpha / 2.0)), float(np.quantile(b_samples, 1.0 - alpha / 2.0))]
@@ -412,6 +496,9 @@ class DoseResponseModel:
             "failure_rate": risk_pt,
             "failure_rate_ci_95": r_ci,
             "failure_rate_upper_95": r_upper,
+            "paired_risk_reduction": rr_pt,
+            "paired_risk_reduction_ci_95": rr_ci,
+            "paired_risk_reduction_lower_95": rr_lower,
             "mean_latency_ms": lat_pt,
             "latency_ci_95": l_ci,
             "mean_benefit_ms": ben_pt,
