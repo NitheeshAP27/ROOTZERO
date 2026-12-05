@@ -1,5 +1,24 @@
+# Python environment and build artifacts
 .venv/
+venv/
 __pycache__/
+*.py[cod]
+*.pyo
 .pytest_cache/
-*.pyc
+.coverage
+htmlcov/
+
+# Temporary logs, local output, and OS/IDE files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment variables and secrets
 .env
+.env.*
+*.pem
+*.key
+.streamlit/secrets.toml
