@@ -185,3 +185,158 @@ def test_drift_lab_live_execution():
     assert res is not None
     assert len(res["timeline"]) > 0
     assert "evaluator_only" in res
+    assert "detection_delay" in res["evaluator_only"]
+    assert "false_alarms" in res["evaluator_only"]
+
+
+def test_benchmark_complete_outcome_accounting_and_undercoverage():
+    from dashboard.charts import (
+        fig_causal_evidence_graph,
+        fig_dose07_scatter_plotly,
+        fig_entropy_progression,
+        fig_posterior_16,
+        fig_v1_v2_decision_stacked,
+    )
+    from dashboard.data_loader import (
+        RESULTS_DIR,
+        compute_complete_outcome_accounting,
+        compute_dose07_coverage_stats,
+        display_method_name,
+    )
+
+    bundle = load_benchmark_bundle(RESULTS_DIR)
+    df_sum = bundle["summary"]
+    df_raw = bundle["raw"]
+    df_d07 = bundle["dose07"]
+    assert df_sum is not None and not df_sum.empty
+
+    for fam in ("ALL", "ordinary", "twins", "nonlinear", "null_control"):
+        acc = compute_complete_outcome_accounting(df_sum, df_raw, family=fam)
+        assert not acc.empty
+        for _, row in acc.iterrows():
+            assert abs(row["total_accounted"] - 1.0) < 1e-6, f"{row['method']} in {fam} accounted={row['total_accounted']}"
+            assert row["method_label"] == display_method_name(row["method"])
+
+    acc_all = compute_complete_outcome_accounting(df_sum, df_raw, family="ALL")
+    no_abst = acc_all[acc_all["method"] == "ablation_no_abstention"].iloc[0]
+    assert abs(no_abst["uncertified_forced"] - 0.28) < 1e-6
+    assert abs(no_abst["issued_recommendations"] - 1.0) < 1e-6
+    assert abs(no_abst["validated_total"] - 0.59) < 1e-6
+
+    # Partial / incomplete summary without raw must NOT artificially rescale to 100% validated
+    partial_sum = pd.DataFrame([
+        {
+            "method": "rootzero_active",
+            "family": "ALL",
+            "n_envs": 10,
+            "prevent_success_mean": 0.10,
+            "mitigate_success_mean": 0.20,
+            "abstained_mean": 0.30,
+            "incorrect_rec_mean": float("nan"),
+            "coverage_mean": 0.70,
+        }
+    ])
+    acc_partial = compute_complete_outcome_accounting(partial_sum, None, family="ALL").iloc[0]
+    assert abs(acc_partial["validated_total"] - 0.30) < 1e-6
+    assert abs(acc_partial["unclassified"] - 0.40) < 1e-6
+    assert abs(acc_partial["total_accounted"] - 1.0) < 1e-6
+
+    # Empirical 7% PI coverage audit
+    cov = compute_dose07_coverage_stats(df_d07)
+    rz_cov = cov[cov["method"] == "rootzero_active"].iloc[0]
+    assert 0.80 <= rz_cov["empirical_ci95_coverage"] < 0.95
+    assert rz_cov["undercoverage_pp"] > 4.0
+
+    # Null-safe visualizations never crash
+    assert fig_v1_v2_decision_stacked(None, None, "ALL") is not None
+    assert fig_dose07_scatter_plotly(pd.DataFrame()) is not None
+    assert fig_posterior_16({}) is not None
+    assert fig_entropy_progression([]) is not None
+    assert fig_causal_evidence_graph({}) is not None
+
+
+def test_config_change_invalidates_state_and_duplicate_prevention():
+    from dashboard.state import reconcile_ledger_accounting, verify_dose_07_live
+
+    at = AppTest.from_file(APP_PATH, default_timeout=60)
+    at.run()
+    at.sidebar.radio[0].set_value("Causal Arena").run()
+
+    # Run autonomous investigation once
+    run_btn = [b for b in at.button if "Run Autonomous ROOTZERO Investigation" in b.label][0]
+    run_btn.click().run()
+    assert not at.exception
+    assert at.session_state["arena_ledgers"] is not None
+
+    # After completion with identical config, Run button is disabled to prevent accidental duplicate execution
+    run_btn_after = [b for b in at.button if "Run Autonomous ROOTZERO Investigation" in b.label][0]
+    assert run_btn_after.disabled is True
+
+    # Manual sandbox state remains isolated
+    man_btn = [b for b in at.button if "Execute Manual do()" in b.label][0]
+    man_btn.click().run()
+    spent_manual = at.session_state["arena_manual"]["spent"]["A"]
+    assert spent_manual > 0.0
+
+    # Budget, batches, and replicas reconcile on Arena System A
+    acc_a = reconcile_ledger_accounting(at.session_state["arena_ledgers"]["A"])
+    assert acc_a["reconciled"] is True
+    assert acc_a["discovery_cost"] <= acc_a["investigation_total_cost"]
+
+    # Studio: run 7% fresh verification once -> recorded separately, locked validation unchanged, duplicate click blocked
+    at.sidebar.radio[0].set_value("Intervention Studio").run()
+    assert not at.exception
+    ldg_a = at.session_state["arena_ledgers"]["A"]
+    val_before = list(ldg_a["optimization"]["independent_validation"])
+    val_cost_before = ldg_a["budget_accounting"]["validation_cost"]
+
+    v7_btn = [b for b in at.button if "Run Fresh 7% Verification Batch" in b.label][0]
+    v7_btn.click().run()
+    assert not at.exception
+    assert len(at.session_state["arena_ledgers"]["A"]["post_investigation_verification"]) == 1
+    assert at.session_state["arena_ledgers"]["A"]["optimization"]["independent_validation"] == val_before
+    assert at.session_state["arena_ledgers"]["A"]["budget_accounting"]["validation_cost"] == val_cost_before
+
+    # Duplicate call on same source & knob returns cached verification without adding a second batch
+    verify_dose_07_live("Arena System A", ldg_a["optimization"]["independent_validation"][0]["knob"] if val_before else list(ldg_a["dose_response"].keys())[0])
+    assert len(at.session_state["arena_ledgers"]["A"]["post_investigation_verification"]) == 1
+
+    # Sync check to Evidence Ledger + downloadable JSON verification
+    at.sidebar.radio[0].set_value("Evidence Ledger").run()
+    assert not at.exception
+    dl = at.get("download_button")
+    assert len(dl) >= 1
+
+    # Changing target_risk configuration on Causal Arena invalidates stale autonomous ledgers cleanly
+    at.sidebar.radio[0].set_value("Causal Arena").run()
+    at.sidebar.number_input[1].set_value(0.10).run()
+    assert not at.exception
+    assert at.session_state["arena_ledgers"] is None
+    assert at.session_state["arena_truth_revealed"] is False
+    # Manual sandbox for same seed was preserved unless seed changed or manual reset clicked
+    assert at.session_state["arena_manual"]["spent"]["A"] == spent_manual
+
+
+def test_human_readable_abstention_and_raw_code_preservation():
+    from dashboard.data_loader import format_abstention_reason
+
+    env_abs, _, _ = make_environment(5, "ordinary", active=())
+    ldg_abs = run_investigation(env_abs, target_risk=0.15, enable_mitigation=True, total_cost_budget=25.0, seed=42)
+    raw_codes = ldg_abs["optimization"]["abstention_reasons"]
+    assert len(raw_codes) >= 1
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30)
+    at.session_state["lab_single_ledger"] = ldg_abs
+    at.session_state["active_ledger_source"] = "Single Lab Run"
+    at.session_state["nav_page"] = "Intervention Studio"
+    at.run()
+    assert not at.exception
+    err_text = " ".join(e.value for e in at.error)
+    assert format_abstention_reason(raw_codes[0]) in err_text
+    assert ldg_abs["optimization"]["abstention_reasons"] == raw_codes
+
+    # Check Evidence Ledger syncs to Single Lab Run and exposes raw codes cleanly in JSON
+    at.sidebar.radio[0].set_value("Evidence Ledger").run()
+    assert not at.exception
+    assert at.session_state["active_ledger_source"] == "Single Lab Run"
+    assert len(at.get("download_button")) >= 1

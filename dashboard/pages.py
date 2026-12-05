@@ -2,7 +2,6 @@
 import json
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard.charts import (
@@ -21,21 +20,29 @@ from dashboard.data_loader import (
     RESULTS_DIR,
     RESULTS_V1_DIR,
     ROOT_DIR,
+    compute_complete_outcome_accounting,
+    compute_dose07_coverage_stats,
+    display_family_name,
+    display_method_name,
     fmt_metric,
     fmt_pct,
+    format_abstention_reasons,
     load_benchmark_bundle,
     safe_read_json,
 )
 from dashboard.state import (
     ensure_twin_pair,
     execute_manual_arena_trial,
+    invalidate_incompatible_arena_state,
+    make_arena_config_key,
+    reconcile_ledger_accounting,
     run_autonomous_arena_investigation,
     run_live_drift_experiment,
     run_single_lab_environment,
     verify_dose_07_live,
 )
-from dashboard.theme import COLORS, PLOTLY_LAYOUT, decision_badge_html, render_kpi_card
-from rootzero.contracts import COSTS, KNOBS, MAX_DOSE
+from dashboard.theme import decision_badge_html, render_kpi_card
+from rootzero.contracts import KNOBS, MAX_DOSE
 
 
 def _get_available_ledgers() -> dict[str, dict]:
@@ -61,39 +68,103 @@ def _select_active_ledger(key_prefix: str) -> tuple[str | None, dict | None]:
     return choice, avail[choice]
 
 
+def _render_reconciled_budget_strip(ledger: dict) -> None:
+    acc = reconcile_ledger_accounting(ledger)
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        render_kpi_card(
+            "Discovery Cost",
+            f"{acc['discovery_cost']:.2f}",
+            f"{acc['discovery_batches']} batches | {acc['discovery_replicas']} replicas",
+            "blue",
+        )
+    with c2:
+        render_kpi_card(
+            "Dose-Response Cost",
+            f"{acc['dose_response_cost']:.2f}",
+            f"{acc['dose_response_batches']} batches | {acc['dose_response_replicas']} replicas",
+            "amber",
+        )
+    with c3:
+        render_kpi_card(
+            "Locked Validation Cost",
+            f"{acc['validation_cost']:.2f}",
+            f"{acc['validation_batches']} batches | {acc['validation_replicas']} replicas",
+            "teal",
+        )
+    with c4:
+        post_note = (
+            f"+ {acc['post_hoc_cost']:.2f} post-hoc 7% ({acc['post_hoc_replicas']} rep.)"
+            if acc["post_hoc_batches"] > 0
+            else f"{acc['investigation_total_batches']} batches | {acc['investigation_total_replicas']} replicas"
+        )
+        render_kpi_card(
+            "Complete Investigation Cost",
+            f"{acc['investigation_total_cost']:.2f}",
+            post_note,
+            "teal" if acc["reconciled"] else "red",
+        )
+
+
 # ---------------------------------------------------------------------------
 # PAGE 1 — OVERVIEW
 # ---------------------------------------------------------------------------
 def render_overview() -> None:
-    st.title("ROOTZERO — The AI That Learns by Intervening")
-    st.markdown(
-        '<div class="rz-subtitle">Same symptoms. Different causes. Minimum intervention. | SpectoV National Hackathon 2026 (SNH-AI-01 CausalTwin)</div>',
-        unsafe_allow_html=True,
-    )
-
+    st.title("ROOTZERO")
     st.markdown(
         """
-        <div class="rz-panel">
-            <strong>Problem &amp; Core Principle:</strong> Observationally identical cloud systems can exhibit
-            identical telemetry and SLO latency spikes while hiding completely different causal mechanisms.
-            ROOTZERO resolves observational equivalence by designing cost-aware active interventions, learning
-            nonparametric dose-response curves, and certifying actions under a locked
-            <strong>PREVENT / MITIGATE / ABSTAIN</strong> validation protocol.
+        <div class="rz-hero">
+            <div class="rz-brand-kicker">Autonomous Causal Digital Twin | SNH-AI-01 CausalTwin</div>
+            <div class="rz-hero-headline">Don't just predict failures.<br/>Discover what causes them.</div>
+            <div class="rz-hero-tagline">Same symptoms. Different causes. Minimum intervention.</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+    cta_l, cta_m, cta_r = st.columns([1.4, 1.0, 1.0])
+    if cta_l.button("Launch Causal Arena (Twin Demo)", type="primary", width="stretch"):
+        st.session_state["nav_page"] = "Causal Arena"
+        st.rerun()
+    if cta_m.button("Open Investigation Lab", width="stretch"):
+        st.session_state["nav_page"] = "Causal Investigation Lab"
+        st.rerun()
+    if cta_r.button("Inspect Scientific Benchmark", width="stretch"):
+        st.session_state["nav_page"] = "Scientific Benchmark"
+        st.rerun()
+
+    st.markdown("#### Closed-Loop Causal Workflow")
+    w_cols = st.columns(5)
+    workflow = [
+        ("1. Observe", "Monitor latency & pressure proxies without trusting observational correlation."),
+        ("2. Intervene", "Select active do(knob, dose) batches maximizing information gain per cost."),
+        ("3. Discover", "Update conjugate Bayes posteriors over all 16 causal control subsets."),
+        ("4. Validate", "Learn monotone dose curves and certify PREVENT or MITIGATE on locked replicas."),
+        ("5. Adapt", "Track rolling CUSUM residuals and temper stale weights under causal drift."),
+    ]
+    for col, (w_title, w_desc) in zip(w_cols, workflow):
+        with col:
+            st.markdown(
+                f"""
+                <div class="rz-workflow-step">
+                    <div class="rz-workflow-title">{w_title}</div>
+                    <div class="rz-workflow-desc">{w_desc}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
     bundle = load_benchmark_bundle(RESULTS_DIR)
     df_sum = bundle["summary"]
+    df_raw = bundle["raw"]
     manifest = bundle["manifest"]
     df_drift = bundle["drift"]
 
-    st.subheader("Measured Benchmark Summary (Synthetic Evaluation)")
-    st.caption("All KPIs below are dynamically read from recorded artifacts in results/ (never hardcoded).")
+    st.subheader("Measured Benchmark Performance (Synthetic Evaluation Results)")
+    st.caption("All values below are dynamically read from recorded CSV/JSON artifacts in `results/` (never hardcoded).")
 
     if df_sum is None or df_sum.empty or manifest is None:
-        st.info("Benchmark artifacts in `results/` were not found or are empty. Run `evaluation.benchmark` to populate benchmark KPIs, or explore live investigations in Causal Arena.")
+        st.info("Benchmark artifacts in `results/` were not found or are empty. Run `evaluation.benchmark` to populate KPIs, or explore live investigations in **Causal Arena**.")
     else:
         rz_all = df_sum[(df_sum["method"] == "rootzero_active") & (df_sum["family"] == "ALL")]
         v1_all = df_sum[(df_sum["method"] == "rootzero_v1") & (df_sum["family"] == "ALL")]
@@ -103,64 +174,60 @@ def render_overview() -> None:
         c1, c2, c3, c4 = st.columns(4)
         if not rz_all.empty:
             row = rz_all.iloc[0]
+            prev_r = row.get("prevent_success_mean")
+            mit_r = row.get("mitigate_success_mean")
+            inc_r = row.get("incorrect_rec_mean")
+            abst_r = row.get("abstained_mean")
             with c1:
-                render_kpi_card("Exact Subset Accuracy", fmt_pct(row.get("exact_subset_acc_mean")), f"Across {n_envs} {mode_lbl} held-out envs", "teal")
+                render_kpi_card("Exact Subset Accuracy", fmt_pct(row.get("exact_subset_acc_mean")), f"{n_envs} {mode_lbl} synthetic held-out envs", "teal")
             with c2:
-                prev_r = row.get("prevent_success_mean")
-                mit_r = row.get("mitigate_success_mean")
-                render_kpi_card("Validated Prevent / Mitigate", f"{fmt_pct(prev_r)} / {fmt_pct(mit_r)}", "Separated certified PREVENT vs MITIGATE", "amber")
+                render_kpi_card("Validated PREVENT Rate", fmt_pct(prev_r), "Certified risk <= 15% (95% exact UB)", "teal")
             with c3:
-                inc_r = row.get("incorrect_rec_mean")
-                abst_r = row.get("abstained_mean")
-                render_kpi_card("Incorrect Recommendations", fmt_pct(inc_r), f"Abstention rate: {fmt_pct(abst_r)}", "teal")
+                render_kpi_card("Validated MITIGATE Rate", fmt_pct(mit_r), "Certified >= 10 pp reduction (95% LCB)", "amber")
+            with c4:
+                render_kpi_card("Incorrect Recommendations", fmt_pct(inc_r), f"Safe abstention rate: {fmt_pct(abst_r)}", "teal")
         else:
-            with c1:
-                render_kpi_card("Exact Subset Accuracy", "N/A", "rootzero_active row unavailable", "slate")
-            with c2:
-                render_kpi_card("Validated Prevent / Mitigate", "N/A", "rootzero_active row unavailable", "slate")
-            with c3:
-                render_kpi_card("Incorrect Recommendations", "N/A", "rootzero_active row unavailable", "slate")
+            for col, title in [
+                (c1, "Exact Subset Accuracy"),
+                (c2, "Validated PREVENT Rate"),
+                (c3, "Validated MITIGATE Rate"),
+                (c4, "Incorrect Recommendations"),
+            ]:
+                with col:
+                    render_kpi_card(title, "N/A", "rootzero_active row unavailable", "slate")
 
-        with c4:
-            if df_drift is not None and not df_drift.empty and "post_subset_acc" in df_drift.columns:
-                d_acc = df_drift["post_subset_acc"].mean()
-                d_del = df_drift["detection_delay"].dropna().mean() if "detection_delay" in df_drift.columns else float("nan")
-                render_kpi_card("Drift Recovery Accuracy", fmt_pct(d_acc), f"Mean delay: {fmt_metric(d_del, '{:.2f}')} steps (n={len(df_drift)})", "blue")
-            else:
-                render_kpi_card("Drift Recovery Accuracy", "N/A", "No drift_results.csv found", "slate")
-
-        col_l, col_r = st.columns([1.4, 1.0])
-        with col_l:
-            st.plotly_chart(fig_v1_v2_decision_stacked(df_sum, "ALL"), width="stretch")
-        with col_r:
-            st.markdown("#### Engine Capabilities")
+        if not v1_all.empty and not rz_all.empty:
+            v1r, v2r = v1_all.iloc[0], rz_all.iloc[0]
+            v1_cov = fmt_pct(v1r.get("coverage_mean"))
+            v2_cov = fmt_pct(v2r.get("coverage_mean"))
+            v1_prev = fmt_pct(v1r.get("prevent_success_mean"))
+            v2_prev = fmt_pct(v2r.get("prevent_success_mean"))
+            v2_mit = fmt_pct(v2r.get("mitigate_success_mean"))
+            d_acc = df_drift["post_subset_acc"].mean() if (df_drift is not None and not df_drift.empty and "post_subset_acc" in df_drift.columns) else float("nan")
             st.markdown(
-                "- **Exact Conjugate Subset Inference**: Evaluates all 16 causal subsets over `{cache, database, workers, logging}`.\n"
-                "- **Active EIG / Cost Selection**: Deterministic 31-point Gauss-Hermite numerical quadrature.\n"
-                "- **Dose-Response & 7% Prediction**: Monotone PAVA interpolation with episode-level stratified bootstrap CIs.\n"
-                "- **PREVENT / MITIGATE / ABSTAIN**: Locked 48-replica validation using one-sided 95% exact binomial (`<=15%`) or paired risk-reduction (`>=10 pp`) bounds.\n"
-                "- **Continuous Drift Adaptation**: Rolling CUSUM alarm + consistent marginal-likelihood power-posterior tempering."
+                f"""
+                <div class="rz-panel">
+                    <strong>V1 vs. V2 Paired Coverage on Identical {n_envs} {mode_lbl} Synthetic Environments:</strong>
+                    Frozen V1 (PREVENT-only) certified {v1_prev} PREVENT with {v1_cov} total intervention coverage ({fmt_pct(v1r.get("abstained_mean"))} abstention).
+                    Revised V2 preserves identical statistical rigor while separating partial relief: certifying {v2_prev} PREVENT plus {v2_mit} MITIGATE
+                    ({v2_cov} validated coverage, {fmt_pct(v2r.get("abstained_mean"))} abstention, {fmt_pct(v2r.get("incorrect_rec_mean"))} incorrect).
+                    Held-out drift subset recovery: {fmt_pct(d_acc)}.
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
-            if not v1_all.empty and not rz_all.empty:
-                st.caption(
-                    f"Paired V1 vs V2 on {n_envs} {mode_lbl} envs: V1 abstained {fmt_pct(v1_all.iloc[0]['abstained_mean'])}; "
-                    f"V2 abstains {fmt_pct(rz_all.iloc[0]['abstained_mean'])} while certifying {fmt_pct(rz_all.iloc[0]['mitigate_success_mean'])} MITIGATE."
-                )
 
-    st.subheader("Interactive Navigation")
-    n1, n2, n3, n4 = st.columns(4)
-    if n1.button("Launch Causal Arena", width="stretch", type="primary"):
-        st.session_state["nav_page"] = "Causal Arena"
-        st.rerun()
-    if n2.button("Investigation Lab", width="stretch"):
-        st.session_state["nav_page"] = "Causal Investigation Lab"
-        st.rerun()
-    if n3.button("Intervention Studio", width="stretch"):
-        st.session_state["nav_page"] = "Intervention Studio"
-        st.rerun()
-    if n4.button("Scientific Benchmark", width="stretch"):
-        st.session_state["nav_page"] = "Scientific Benchmark"
-        st.rerun()
+        col_l, col_r = st.columns([1.45, 1.0])
+        with col_l:
+            st.plotly_chart(fig_v1_v2_decision_stacked(df_sum, df_raw, "ALL"), width="stretch")
+        with col_r:
+            st.markdown("#### Why Interventions Beat Correlation")
+            st.markdown(
+                "- **Exact Observational Twins**: System A and System B emit bit-for-bit identical telemetry queues and pressure proxies while masking distinct root causes.\n"
+                "- **Bounded Conjugate Discovery**: Evaluates all 16 subsets via 31-point Gauss-Hermite numerical EIG/cost quadrature.\n"
+                "- **Minimum Supported Dose**: PAVA isotonic interpolation + stratified bootstrap predicts untested doses (7%) within observed bounds.\n"
+                "- **Locked Validation Contract**: Final 48-replica batch is locked pre-test with exact binomial (PREVENT) and paired McNemar-style reduction (MITIGATE) bounds."
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +235,7 @@ def render_overview() -> None:
 # ---------------------------------------------------------------------------
 def render_causal_arena() -> None:
     st.title("Causal Arena — Observationally Identical Twins")
-    st.markdown('<div class="rz-subtitle">Identical telemetry. Hidden causal differences. Discovered strictly through controlled intervention.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="rz-subtitle">Identical symptoms. Different hidden causes. Discovered live strictly through active intervention.</div>', unsafe_allow_html=True)
 
     with st.sidebar:
         st.subheader("Arena Configuration")
@@ -186,18 +253,30 @@ def render_causal_arena() -> None:
         st.session_state["arena_target_risk"] = float(target_risk)
         st.session_state["arena_enable_mitigation"] = bool(enable_mit)
 
+    cur_cfg = make_arena_config_key(int(seed), int(max_exp), float(disc_bud), float(tot_bud), float(target_risk), bool(enable_mit))
     ensure_twin_pair(int(seed))
+    invalidate_incompatible_arena_state(cur_cfg)
+
+    if st.session_state.get("arena_last_error"):
+        st.error(st.session_state["arena_last_error"])
+    if st.session_state.get("arena_stale_notice"):
+        st.info(st.session_state["arena_stale_notice"])
+
     obs = st.session_state["arena_observations"]
+    if obs is None:
+        return
     obs_a, obs_b = obs["A"], obs["B"]
 
     eq_telemetry = bool(np.array_equal(obs_a.telemetry, obs_b.telemetry))
     eq_events = bool(obs_a.events == obs_b.events)
+    mean_lat = float(np.mean(obs_a.telemetry[:, 6]))
+    tick_fail = float(np.mean(obs_a.telemetry[:, 6] > 150.0))
 
     c1, c2, c3 = st.columns(3)
     with c1:
-        render_kpi_card("Observational Telemetry Equality", "EXACT MATCH" if eq_telemetry else "DIFFERENT", f"{len(obs_a.telemetry)} ticks x {len(obs_a.columns)} features", "teal" if eq_telemetry else "red")
+        render_kpi_card("Observational Equality Verification", "EXACT MATCH" if (eq_telemetry and eq_events) else "DIFFERENT", f"{len(obs_a.telemetry)} ticks x {len(obs_a.columns)} features | {len(obs_a.events)} events", "teal" if (eq_telemetry and eq_events) else "red")
     with c2:
-        render_kpi_card("Public Event Stream Equality", "EXACT MATCH" if eq_events else "DIFFERENT", f"{len(obs_a.events)} workload events", "teal" if eq_events else "red")
+        render_kpi_card("Shared Baseline Severity", f"{mean_lat:.1f} ms mean", f"Tick SLO failure (>150 ms): {tick_fail:.1%}", "amber")
     with c3:
         revealed = st.session_state.get("arena_truth_revealed", False)
         ledgers = st.session_state.get("arena_ledgers")
@@ -206,88 +285,141 @@ def render_causal_arena() -> None:
             tb = st.session_state["arena_eval_truth"]["B"].active
             render_kpi_card("Evaluator Ground Truth (Post-Hoc)", f"A: {', '.join(ta) or 'None'}", f"B: {', '.join(tb) or 'None'}", "amber")
         else:
-            render_kpi_card("Hidden Causal Mechanisms", "MASKED", "Engine sees public observe() and do() only", "slate")
+            render_kpi_card("Evaluator Ground Truth", "HIDDEN / MASKED", "Engine sees observe() and do() only", "slate")
 
-    with st.expander("Baseline Telemetry & Event Streams (System A = System B)", expanded=True):
-        st.plotly_chart(fig_twin_telemetry(obs_a, obs_b), width="stretch")
-        st.caption(f"Event streams (identical): {obs_a.events[:4]} ...")
-
-    b_col1, b_col2, b_col3 = st.columns([1.4, 1.0, 1.0])
-    if b_col1.button("Run Autonomous ROOTZERO Investigation", type="primary", width="stretch"):
-        run_autonomous_arena_investigation(
-            int(seed),
-            max_experiments=int(max_exp),
-            discovery_budget=float(disc_bud),
-            total_cost_budget=float(tot_bud),
-            target_risk=float(target_risk),
-            enable_mitigation=bool(enable_mit),
-        )
-        st.rerun()
-
-    ledgers = st.session_state.get("arena_ledgers")
-    if b_col2.button("Reveal Evaluator Ground Truth", disabled=(ledgers is None), width="stretch"):
+    # Action bar placed prominently ABOVE baseline telemetry details
+    already_ran = ledgers is not None and st.session_state.get("arena_config_key") == cur_cfg
+    b_col1, b_col2, b_col3 = st.columns([1.6, 1.0, 0.9])
+    run_clicked = b_col1.button(
+        "Run Autonomous ROOTZERO Investigation",
+        type="primary",
+        disabled=already_ran,
+        width="stretch",
+    )
+    if b_col2.button("Reveal Evaluator Ground Truth", disabled=(ledgers is None or st.session_state.get("arena_truth_revealed", False)), width="stretch"):
         st.session_state["arena_truth_revealed"] = True
         st.rerun()
-
     if b_col3.button("Reset Arena State", width="stretch"):
         ensure_twin_pair(int(seed), force_reset=True)
         st.rerun()
 
+    if run_clicked and not already_ran:
+        with st.status("Running autonomous ROOTZERO twin investigations...", expanded=True) as status_box:
+            def _progress(_idx: int, _tot: int, msg: str) -> None:
+                status_box.write(msg)
+
+            ok = run_autonomous_arena_investigation(
+                int(seed),
+                max_experiments=int(max_exp),
+                discovery_budget=float(disc_bud),
+                total_cost_budget=float(tot_bud),
+                target_risk=float(target_risk),
+                enable_mitigation=bool(enable_mit),
+                progress_cb=_progress,
+            )
+            status_box.update(
+                label="Autonomous twin investigations complete." if ok else "Autonomous investigation encountered an error.",
+                state="complete" if ok else "error",
+            )
+        st.rerun()
+
     if ledgers:
-        st.subheader("Autonomous Investigation Results: System A vs. System B")
+        st.subheader("Side-by-Side Twin Investigation Results")
         col_a, col_b = st.columns(2)
         for col, sys_lbl in [(col_a, "A"), (col_b, "B")]:
             ldg = ledgers[sys_lbl]
             pri = ldg["priors_and_posteriors"]
             disc = ldg["discovery"]
+            conf = ldg["discovery_confidence"]
+            eff_ldg = ldg["intervention_effectiveness"]
             opt = ldg["optimization"]
             bud = ldg["budget_accounting"]
             cat = opt.get("decision_category", "ABSTAIN")
             rec = opt.get("recommended_intervention")
+            target_r = float(eff_ldg.get("target_risk", 0.15))
+            inferred = ", ".join(pri["active_hypothesis"]) or "Empty ()"
+            post_p = float(pri["posterior_probability"])
+            conf_badge = decision_badge_html("SUPPORTED" if conf["status"] == "hypothesis_supported" else "UNCERTAIN")
+            incl_str = " | ".join(f"{k}: {float(pri['posterior_inclusion'].get(k, 0.0)):.0%}" for k in KNOBS)
+
             with col:
-                st.markdown(f"#### System {sys_lbl} {decision_badge_html(cat)}", unsafe_allow_html=True)
-                inferred = ", ".join(pri["active_hypothesis"]) or "Empty ()"
                 st.markdown(
-                    f"- **Leading Hypothesis**: `{inferred}` (Joint posterior: `{pri['posterior_probability']:.3f}` | `{disc['status']}`)\n"
-                    f"- **Discovery**: `{disc['experiment_count']}` batches, cost `{bud['discovery_cost']:.2f}` | Total cost: `{bud['total_cost']:.2f}` (`{bud['total_replicas']}` replicas)"
+                    f"""
+                    <div class="rz-panel">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                            <strong style="font-size:1.1rem; color:#f8fafc;">System {sys_lbl}</strong>
+                            <span>{conf_badge} {decision_badge_html(cat)}</span>
+                        </div>
+                        <div style="color:#e2e8f0; font-size:0.9rem; line-height:1.5;">
+                            <strong>Leading Hypothesis:</strong> <code>{inferred}</code><br/>
+                            <strong>Joint Posterior Confidence:</strong> <code>{post_p:.1%}</code> (threshold {conf['posterior_threshold']:.0%})<br/>
+                            <strong>Marginal Inclusion:</strong> <span style="color:#94a3b8;">{incl_str}</span><br/>
+                            <strong>Discovery Stage:</strong> {disc['experiment_count']} batches, {bud['discovery_replicas']} replicas, cost <code>{bud['discovery_cost']:.2f}</code><br/>
+                            <strong>Complete Investigation:</strong> {bud['total_batches']} batches, {bud['total_replicas']} replicas, cost <code>{bud['total_cost']:.2f}</code>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
                 if rec:
                     if cat == "PREVENT":
-                        st.success(f"PREVENT: `{rec['knob']}` @ `{rec['dose_percent']:.0f}%` | Validated risk `{rec['validated_failure_rate']:.3f}` (exact 95% UB `{rec['validated_exact_binomial_upper_95']:.3f}`)")
+                        st.success(
+                            f"PREVENT Certified: `{rec['knob']}` at `{rec['dose_percent']:.0f}%` | "
+                            f"Validated risk `{rec['validated_failure_rate']:.1%}` (exact 95% UB `{rec['validated_exact_binomial_upper_95']:.1%}` <= `{target_r:.0%}`, `n={rec['final_validation_n']}`)."
+                        )
                     else:
-                        st.warning(f"MITIGATE: `{rec['knob']}` @ `{rec['dose_percent']:.0f}%` | Paired reduction `{rec['validated_risk_reduction']*100:.1f} pp` (95% LCB `{rec['validated_risk_reduction_lcb_95']*100:.1f} pp`), remaining risk `{rec['remaining_failure_risk']:.3f}`")
+                        st.warning(
+                            f"MITIGATE Certified: `{rec['knob']}` at `{rec['dose_percent']:.0f}%` | "
+                            f"Paired reduction `{rec['validated_risk_reduction']*100:.1f} pp` (95% LCB `{rec['validated_risk_reduction_lcb_95']*100:.1f} pp`). "
+                            f"Remaining failure risk: `{rec['remaining_failure_risk']:.1%}` (`n={rec['final_validation_n']}`)."
+                        )
                 else:
-                    st.info(f"ABSTAIN: {', '.join(opt.get('abstention_reasons', []))}")
+                    reasons_hr = format_abstention_reasons(opt.get("abstention_reasons", []))
+                    st.info("ABSTAIN: " + (" ".join(reasons_hr) if reasons_hr else "Validation thresholds not satisfied."))
 
                 if st.session_state.get("arena_truth_revealed"):
                     tr_truth = st.session_state["arena_eval_truth"][sys_lbl]
                     match_ok = set(pri["active_hypothesis"]) == set(tr_truth.active)
-                    st.caption(f"Evaluator Truth (revealed post-hoc): `{tr_truth.active}` | Exact subset match: `{match_ok}`")
+                    st.caption(f"Evaluator Truth (Post-Hoc Reveal): `{tr_truth.active}` | Exact subset match: `{match_ok}`")
 
                 step_df = pd.DataFrame([
                     {
                         "Step": s["step_index"],
                         "Knob": s["knob"],
-                        "Dose": s["dose"],
+                        "Dose": f"{s['dose']:.0%}",
                         "Cost": s["cost"],
                         "Benefit (ms)": round(s["mean_benefit_ms"], 2),
                         "SE (ms)": round(s["standard_error_ms"], 2),
-                        "Top Score": round(max(s["selection_scores"].values()), 4) if s.get("selection_scores") else None,
-                        "Max Post": round(max(s["posterior_after"]), 3),
+                        "Top IG/Cost": round(max(s["selection_scores"].values()), 4) if s.get("selection_scores") else None,
+                        "Max Post.": f"{max(s['posterior_after']):.1%}",
                     }
                     for s in disc["steps"]
                 ])
                 st.dataframe(step_df, width="stretch", hide_index=True)
 
-    with st.expander("Manual Intervention Mode (Public Environment Interface)", expanded=False):
+    with st.expander("Baseline Telemetry & Event Streams (System A = System B)", expanded=not already_ran):
+        st.plotly_chart(fig_twin_telemetry(obs_a, obs_b), width="stretch")
+        st.caption(f"Public event stream (identical across System A and System B): {obs_a.events[:4]} ...")
+
+    with st.expander("Manual Intervention Mode (Isolated Manual Twin Sandbox)", expanded=False):
+        st.caption("Uses an independent manual environment pair and separate sandbox budget so exploratory clicks never mutate autonomous ledgers.")
         manual = st.session_state.get("arena_manual")
         if manual:
+            man_bud = st.slider(
+                "Manual Sandbox Cost Budget",
+                4.0,
+                25.0,
+                float(st.session_state.get("arena_manual_budget", 12.0)),
+                0.5,
+                key="man_budget_slider",
+            )
+            st.session_state["arena_manual_budget"] = float(man_bud)
             m1, m2, m3, m4 = st.columns([1, 1, 1, 1.2])
             m_sys = m1.selectbox("Target Twin", ["A", "B"], key="man_sys")
             m_knob = m2.selectbox("Control Knob", list(KNOBS), key="man_knob")
             m_dose = m3.slider("Dose Magnitude", 0.0, float(MAX_DOSE), 0.20, 0.05, key="man_dose")
             if m4.button("Execute Manual do()", width="stretch"):
-                ok, msg = execute_manual_arena_trial(m_sys, m_knob, m_dose, float(disc_bud))
+                ok, msg = execute_manual_arena_trial(m_sys, m_knob, m_dose, float(man_bud))
                 if ok:
                     st.success(msg)
                 else:
@@ -296,12 +428,22 @@ def render_causal_arena() -> None:
             inv_m = manual["investigators"][m_sys]
             spent_m = manual["spent"][m_sys]
             top_m, prob_m = inv_m.top()
-            st.caption(f"System {m_sys} Manual Belief: Leading `{top_m or 'Empty ()'}` (`p={prob_m:.3f}`), Spent `{spent_m:.2f} / {disc_bud:.2f}`")
+            st.caption(f"Manual Sandbox System {m_sys} Belief: Leading `{top_m or 'Empty ()'}` (`{prob_m:.1%}`) | Manual Budget Used: `{spent_m:.2f} / {man_bud:.2f}`")
             if inv_m.log:
-                st.dataframe(pd.DataFrame([
-                    {"Step": e["step_index"], "Knob": e["knob"], "Dose": e["dose"], "Benefit (ms)": round(e["mean_benefit_ms"], 2), "Top Post": round(max(e["posterior_after"]), 3)}
-                    for e in inv_m.log if "knob" in e
-                ]), width="stretch", hide_index=True)
+                st.dataframe(
+                    pd.DataFrame([
+                        {
+                            "Step": e["step_index"],
+                            "Knob": e["knob"],
+                            "Dose": f"{e['dose']:.0%}",
+                            "Benefit (ms)": round(e["mean_benefit_ms"], 2),
+                            "Top Post.": f"{max(e['posterior_after']):.1%}",
+                        }
+                        for e in inv_m.log if "knob" in e
+                    ]),
+                    width="stretch",
+                    hide_index=True,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -309,7 +451,10 @@ def render_causal_arena() -> None:
 # ---------------------------------------------------------------------------
 def render_investigation_lab() -> None:
     st.title("Causal Investigation Lab")
-    st.markdown('<div class="rz-subtitle">Bayesian subset posteriors, marginal inclusions, entropy reduction, and restricted causal evidence graph.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="rz-subtitle">Conjugate Bayesian subset posteriors, marginal inclusions, entropy reduction, and restricted control-to-outcome evidence.</div>', unsafe_allow_html=True)
+
+    if st.session_state.get("lab_last_error"):
+        st.error(st.session_state["lab_last_error"])
 
     with st.expander("Run Single-Environment Investigation (Ordinary / Twins / Nonlinear / Null Control)", expanded=False):
         sc1, sc2, sc3, sc4 = st.columns([1.2, 1, 1, 1.2])
@@ -317,7 +462,7 @@ def render_investigation_lab() -> None:
         s_seed = sc2.number_input("Seed", min_value=0, max_value=99999, value=19, step=1)
         s_bud = sc3.slider("Total Budget", 10.0, 35.0, 25.0, 1.0, key="lab_bud")
         if sc4.button("Run Lab Investigation", type="primary", width="stretch"):
-            run_single_lab_environment(int(s_seed), s_fam, total_cost_budget=float(s_bud))
+            run_single_lab_environment(int(s_seed), s_fam, total_cost_budget=float(s_bud), force_rerun=True)
             st.rerun()
 
     source, ledger = _select_active_ledger("lab")
@@ -327,21 +472,26 @@ def render_investigation_lab() -> None:
 
     pri = ledger["priors_and_posteriors"]
     disc = ledger["discovery"]
-    bud = ledger["budget_accounting"]
     conf = ledger["discovery_confidence"]
+    acc = reconcile_ledger_accounting(ledger)
 
     k1, k2, k3, k4 = st.columns(4)
     leading = ", ".join(pri["active_hypothesis"]) or "Empty ()"
     with k1:
-        render_kpi_card("Leading MAP Hypothesis", leading, f"Joint posterior: {pri['posterior_probability']:.3f}", "teal" if conf["status"] == "hypothesis_supported" else "amber")
+        render_kpi_card("Leading MAP Hypothesis", leading, f"Joint posterior: {pri['posterior_probability']:.1%}", "teal" if conf["status"] == "hypothesis_supported" else "amber")
     with k2:
-        render_kpi_card("90% Threshold Status", conf["status"].upper(), "Separated from intervention effectiveness", "teal" if conf["status"] == "hypothesis_supported" else "amber")
+        render_kpi_card("Discovery Threshold Status", conf["status"].replace("_", " ").upper(), "Separated from intervention validation", "teal" if conf["status"] == "hypothesis_supported" else "amber")
     with k3:
-        render_kpi_card("Batches & Replicas", f"{bud['discovery_batches']} / {bud['discovery_replicas']}", f"Total investigation cost: {bud['discovery_cost']:.2f}", "blue")
+        render_kpi_card(
+            "Discovery vs. Complete Cost",
+            f"{acc['discovery_cost']:.2f} / {acc['investigation_total_cost']:.2f}",
+            f"Discovery: {acc['discovery_batches']}b ({acc['discovery_replicas']}r) | Total: {acc['investigation_total_batches']}b ({acc['investigation_total_replicas']}r)",
+            "blue",
+        )
     with k4:
-        render_kpi_card("Final Entropy", f"{pri['entropy_final']:.3f} nats", f"Stopping: {disc.get('stopping_reason', '')}", "slate")
+        render_kpi_card("Final Posterior Entropy", f"{pri['entropy_final']:.3f} nats", f"Stop: {disc.get('stopping_reason', '')}", "slate")
 
-    c_left, c_right = st.columns(2)
+    c_left, c_right = st.columns([1.15, 1.0])
     with c_left:
         st.plotly_chart(fig_posterior_16(pri), width="stretch")
     with c_right:
@@ -351,8 +501,9 @@ def render_investigation_lab() -> None:
     with g_left:
         st.plotly_chart(fig_causal_evidence_graph(ledger), width="stretch")
         st.caption(
-            "Scientific Scope Note: Edges represent total control-to-outcome intervention effects within permitted doses, "
-            "not proof of individual direct internal DAG edges. Leading MAP hypotheses (< 90% joint posterior) remain uncertain."
+            "Scientific Scope Note: Edges reflect total control-to-outcome intervention effects within permitted doses (`<= 30%`), "
+            "not full internal DAG recovery. Solid teal edges require experimental inclusion >= 90%; dashed blue lines denote "
+            "observational associations unsupported by intervention."
         )
     with g_right:
         st.plotly_chart(fig_entropy_progression(disc["steps"]), width="stretch")
@@ -365,24 +516,25 @@ def render_investigation_lab() -> None:
             rows.append({
                 "Step": s["step_index"],
                 "Action": f"{s['knob']} @ {s['dose']:.0%}",
+                "Cost": s["cost"],
+                "n": s["n"],
                 "Benefit (ms)": round(s["mean_benefit_ms"], 2),
                 "SE (ms)": round(s["standard_error_ms"], 2),
-                "Treated Fail Rate": round(s.get("observed_failure_rate", 0.0), 3),
+                "Treated Fail Rate": f"{s.get('observed_failure_rate', 0.0):.1%}",
                 "Entropy After": round(s.get("entropy_after", 0.0), 3),
                 "IG / Cost Scores": sc_str,
             })
         st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
-    # Human-readable evidence explanation grounded strictly in ledger values
-    st.markdown("#### Ledger-Grounded Evidence Explanation")
+    st.markdown("#### Ledger-Grounded Evidence Summary")
     incl_sorted = sorted(pri["posterior_inclusion"].items(), key=lambda x: -x[1])
-    eff = pri.get("expected_effects_ms", {})
+    eff_ms = pri.get("expected_effects_ms", {})
     lines = [
         f"- **Observational Baseline**: Mean latency `{ledger['observation_summary'].get('mean_latency_ms', 0.0):.1f} ms`, "
         f"pressure proxies identical = `{ledger['observation_summary'].get('pressures_identical', False)}`.",
-        f"- **Leading Hypothesis (`{leading}`)**: Joint posterior `{pri['posterior_probability']:.3f}` "
-        f"({'meets' if pri['posterior_probability'] >= conf['posterior_threshold'] else 'below'} {conf['posterior_threshold']:.0%} threshold; status `{conf['status']}`).",
-        "- **Marginal Causal Inclusions**: " + "; ".join(f"`{k}`: P={v:.3f} (E[effect]={eff.get(k, 0.0):+.1f} ms)" for k, v in incl_sorted),
+        f"- **Leading Subset (`{leading}`)**: Joint posterior `{pri['posterior_probability']:.1%}` "
+        f"({'meets' if pri['posterior_probability'] >= conf['posterior_threshold'] else 'below'} {conf['posterior_threshold']:.0%} threshold; `{conf['status']}`).",
+        "- **Marginal Causal Inclusions**: " + "; ".join(f"`{k}`: {v:.1%} (E[effect]={eff_ms.get(k, 0.0):+.1f} ms)" for k, v in incl_sorted),
     ]
     st.markdown("\n".join(lines))
 
@@ -392,12 +544,17 @@ def render_investigation_lab() -> None:
 # ---------------------------------------------------------------------------
 def render_intervention_studio() -> None:
     st.title("Intervention Studio — Dose-Response & Locked Validation")
-    st.markdown('<div class="rz-subtitle">Observed, predicted, and independently validated intervention curves within supported operational bounds.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="rz-subtitle">Separating observed probes, predicted dose-response interpolation, and independently locked validation.</div>', unsafe_allow_html=True)
+
+    if st.session_state.get("studio_last_error"):
+        st.error(st.session_state["studio_last_error"])
 
     source, ledger = _select_active_ledger("studio")
     if ledger is None:
         st.info("Run an investigation in **Causal Arena** or **Causal Investigation Lab** to inspect dose-response curves and validation outcomes.")
         return
+
+    _render_reconciled_budget_strip(ledger)
 
     opt = ledger["optimization"]
     eff = ledger["intervention_effectiveness"]
@@ -405,27 +562,55 @@ def render_intervention_studio() -> None:
     rec = opt.get("recommended_intervention")
     val_records = opt.get("independent_validation", [])
 
-    # Outcome Banner
     st.markdown(f"### Decision Outcome {decision_badge_html(cat)}", unsafe_allow_html=True)
     if cat == "PREVENT" and rec:
         st.success(
             f"**PREVENT Certified**: Recommend `{rec['knob']}` at `{rec['dose_percent']:.0f}%` "
-            f"(validated failure risk `{rec['validated_failure_rate']:.3f}`, one-sided 95% exact binomial UB `{rec['validated_exact_binomial_upper_95']:.3f}` <= `{eff['target_risk']:.2f}`, "
-            f"`n={rec['final_validation_n']}` independent replicas). Claim: `{rec['optimality_claim']}` (not a global optimum proof)."
+            f"— independently validated failure risk is `{rec['validated_failure_rate']:.1%}` "
+            f"(one-sided 95% exact binomial UB `{rec['validated_exact_binomial_upper_95']:.1%}` <= `{eff['target_risk']:.0%}`, "
+            f"`n={rec['final_validation_n']}` replicas). Claim: `{rec['optimality_claim']}` (not a global optimum proof)."
         )
     elif cat == "MITIGATE" and rec:
         st.warning(
-            f"**MITIGATE Certified (Prevention NOT Achieved)**: Recommend `{rec['knob']}` at `{rec['dose_percent']:.0f}%` — "
-            f"validated absolute paired risk reduction `{rec['validated_risk_reduction']*100:.1f} pp` "
-            f"(95% LCB `{rec['validated_risk_reduction_lcb_95']*100:.1f} pp >= {eff['min_mitigation_reduction']*100:.0f} pp`). "
-            f"Remaining failure risk is `{rec['remaining_failure_risk']:.3f}` (95% exact UB `{rec['remaining_failure_risk_upper_95']:.3f}`), "
-            f"`n={rec['final_validation_n']}` independent replicas. Claim: `{rec['optimality_claim']}`."
+            f"**MITIGATE Certified (Partial Relief Only — Prevention Target <= {eff['target_risk']:.0%} Not Met)**: "
+            f"Recommend `{rec['knob']}` at `{rec['dose_percent']:.0f}%` — validated paired absolute risk reduction "
+            f"`{rec['validated_risk_reduction']*100:.1f} pp` (95% LCB `{rec['validated_risk_reduction_lcb_95']*100:.1f} pp` >= `{eff['min_mitigation_reduction']*100:.0f} pp`). "
+            f"**Remaining failure risk**: `{rec['remaining_failure_risk']:.1%}` (95% exact UB `{rec['remaining_failure_risk_upper_95']:.1%}`, `n={rec['final_validation_n']}`)."
         )
     else:
+        reasons_hr = format_abstention_reasons(opt.get("abstention_reasons", []))
         st.error(
-            f"**ABSTAIN**: No intervention satisfied locked prevention or mitigation validation. "
-            f"Reasons: `{', '.join(opt.get('abstention_reasons', []))}`"
+            "**ABSTAIN**: Safety and efficacy certification requirements were not met.\n\n"
+            + ("\n".join(f"- {r}" for r in reasons_hr) if reasons_hr else "- No permitted control passed locked validation.")
         )
+
+    # Clear statistical explanation of why promising probes can still fail certification
+    with st.expander("Statistical Certification Rules: Why Promising Probes Can Fail Validation or Trigger ABSTAIN", expanded=(cat == "ABSTAIN" or len(val_records) > 0)):
+        st.markdown(
+            "- **Strict Finite-Sample Certification (`n=48`)**: For `PREVENT <= 15%`, the one-sided 95% exact binomial upper confidence bound requires at most `2 / 48` failures (`4.17%`). A candidate showing `1 / 24` (`4.2%`) or `2 / 24` (`8.3%`) in small exploration probes has upper uncertainty reaching `~20–24%` and can still fail locked `48`-replica confirmation due to sampling noise.\n"
+            "- **No Candidate Switching After Locking**: Once a candidate clears pre-lock selection and consumes its independent 48-replica batch, ROOTZERO refuses to re-roll alternative knobs/doses on failure (`Single-Pass Locked Protocol`).\n"
+            "- **Conservative Mitigation (`>= 10 pp` LCB)**: Even if baseline latency drops slightly, noisy or marginal shifts whose one-sided 95% paired risk-reduction lower bound falls below `10.0 pp` trigger `ABSTAIN` rather than overclaiming benefit."
+        )
+        if val_records:
+            st.dataframe(
+                pd.DataFrame([
+                    {
+                        "Knob": v["knob"],
+                        "Dose": f"{v['dose_percent']:.0f}%",
+                        "Intended": v["intended_category"],
+                        "Source": "Independently Validated (Locked)",
+                        "n": v["n"],
+                        "Obs. Risk": f"{v['observed_failure_rate']:.1%}",
+                        "95% Exact UB": f"{v['exact_binomial_upper_95']:.1%}",
+                        "Paired Red.": f"{v['paired_risk_reduction']*100:.1f} pp",
+                        "Red. 95% LCB": f"{v['paired_risk_reduction_lcb_95']*100:.1f} pp",
+                        "Certified": v["passed_locked_validation"],
+                    }
+                    for v in val_records
+                ]),
+                width="stretch",
+                hide_index=True,
+            )
 
     dr_map = ledger.get("dose_response", {})
     if not dr_map:
@@ -436,52 +621,53 @@ def render_intervention_studio() -> None:
     dr_report = dr_map[knob_choice]
 
     fig_r, fig_m = fig_dose_response_curves(
-        dr_report, val_records,
+        dr_report,
+        val_records,
         target_risk=float(eff.get("target_risk", 0.15)),
         min_mitigation=float(eff.get("min_mitigation_reduction", 0.10)),
     )
     st.plotly_chart(fig_r, width="stretch")
     st.plotly_chart(fig_m, width="stretch")
 
-    # Highlighted 7% Untested-Dose Prediction + Live Verification
+    # Highlighted 7% Untested-Dose Prediction + Guarded Fresh Verification
     p07 = dr_report.get("prediction_07")
     if p07:
         st.subheader("Untested 7% Intervention Prediction & Fresh Verification")
+        check_key = f"{source}:{knob_choice}"
+        chk = st.session_state.get("studio_07_checks", {}).get(check_key)
         c1, c2, c3, c4 = st.columns(4)
         with c1:
-            render_kpi_card("Predicted Failure Risk (7%)", fmt_pct(p07["failure_rate"]), f"95% CI: [{p07['failure_rate_ci_95'][0]:.3f}, {p07['failure_rate_ci_95'][1]:.3f}]", "amber")
+            render_kpi_card("Predicted Failure Risk (7%)", fmt_pct(p07["failure_rate"]), f"95% CI: [{p07['failure_rate_ci_95'][0]:.1%}, {p07['failure_rate_ci_95'][1]:.1%}]", "amber")
         with c2:
             render_kpi_card("Predicted Paired Reduction", f"{p07.get('paired_risk_reduction', 0.0)*100:.1f} pp", f"95% LCB: {p07.get('paired_risk_reduction_lower_95', 0.0)*100:.1f} pp", "blue")
         with c3:
             render_kpi_card("Predicted Mean Latency", f"{p07['mean_latency_ms']:.1f} ms", f"95% CI: [{p07['latency_ci_95'][0]:.1f}, {p07['latency_ci_95'][1]:.1f}] ms", "teal")
         with c4:
-            if st.button("Run Fresh 7% Verification Batch", width="stretch"):
+            if st.button("Run Fresh 7% Verification Batch", disabled=(chk is not None), width="stretch"):
                 verify_dose_07_live(source, knob_choice)
                 st.rerun()
 
-        check_key = f"{source}:{knob_choice}"
-        chk = st.session_state.get("studio_07_checks", {}).get(check_key)
         if chk:
             st.info(
-                f"Fresh 7% Batch (`n={chk['n']}`, cost `{chk['cost']:.2f}`): Observed risk `{chk['observed_risk']:.3f}` vs Predicted `{chk['predicted_risk']:.3f}` "
-                f"(Abs error `{chk['abs_error_risk']:.3f}`, within 95% CI: `{chk['within_ci']}` | Observed latency `{chk['observed_latency_ms']:.1f} ms`)."
+                f"Post-Investigation Fresh 7% Verification (`n={chk['n']}`, separate cost `{chk['cost']:.2f}` — locked validation unchanged): "
+                f"Observed risk `{chk['observed_risk']:.1%}` vs. Predicted `{chk['predicted_risk']:.1%}` "
+                f"(Abs error `{chk['abs_error_risk']*100:.1f} pp`, within 95% CI: `{chk['within_ci']}` | Observed latency `{chk['observed_latency_ms']:.1f} ms`)."
             )
 
-    # Observed vs. Predicted & Downstream Pressure Effects
-    t1, t2 = st.tabs(["Observed Outcomes & Downstream Pressures", "Predicted Grid (1% Resolution)"])
+    t1, t2, t3 = st.tabs(["Observed Probe Batches", "Predicted Grid (1% Resolution)", "Locked Validation Records"])
     with t1:
         obs_rows = []
+        p_map = {"cache": "cache_pressure", "database": "db_pressure", "workers": "worker_pressure", "logging": "log_pressure"}
+        p_col = p_map.get(knob_choice, "cache_pressure")
         for o in dr_report.get("observed_outcomes", []):
             ds = o.get("downstream_effects", {})
-            p_map = {"cache": "cache_pressure", "database": "db_pressure", "workers": "worker_pressure", "logging": "log_pressure"}
-            p_col = p_map.get(knob_choice, "cache_pressure")
             obs_rows.append({
-                "Source": "Observed",
+                "Tier": "Observed (Exploration Probe)",
                 "Dose (%)": o["dose_percent"],
                 "n": o["n"],
                 "Cost": o["cost"],
-                "Failure Rate": round(o["failure_rate"], 3),
-                "Wilson 95% CI": f"[{o['failure_rate_ci_95'][0]:.3f}, {o['failure_rate_ci_95'][1]:.3f}]",
+                "Failure Rate": f"{o['failure_rate']:.1%}",
+                "Wilson 95% CI": f"[{o['failure_rate_ci_95'][0]:.1%}, {o['failure_rate_ci_95'][1]:.1%}]",
                 "Paired Red. (pp)": round(o.get("paired_risk_reduction", 0.0) * 100.0, 1),
                 "Mean Latency (ms)": round(o["mean_latency_ms"], 1),
                 f"{p_col} Red.": round(ds.get(p_col, {}).get("mean_reduction", 0.0), 2) if ds else 0.0,
@@ -491,11 +677,11 @@ def render_intervention_studio() -> None:
     with t2:
         pred_rows = [
             {
-                "Source": "Predicted (Obs. Dose)" if p["is_observed_dose"] else "Predicted (Untested)",
+                "Tier": "Predicted (Obs. Grid)" if p["is_observed_dose"] else "Predicted (Interpolated)",
                 "Dose (%)": p["dose_percent"],
-                "Pred. Risk": round(p["failure_rate"], 3),
-                "Risk 95% CI": f"[{p['failure_rate_ci_95'][0]:.3f}, {p['failure_rate_ci_95'][1]:.3f}]",
-                "Upper 95% Bound": round(p["failure_rate_upper_95"], 3),
+                "Pred. Risk": f"{p['failure_rate']:.1%}",
+                "Bootstrap 95% CI": f"[{p['failure_rate_ci_95'][0]:.1%}, {p['failure_rate_ci_95'][1]:.1%}]",
+                "Upper 95% Bound": f"{p['failure_rate_upper_95']:.1%}",
                 "Pred. Red. (pp)": round(p.get("paired_risk_reduction", 0.0) * 100.0, 1),
                 "Red. 95% LCB (pp)": round(p.get("paired_risk_reduction_lower_95", 0.0) * 100.0, 1),
                 "Pred. Latency (ms)": round(p["mean_latency_ms"], 1),
@@ -504,46 +690,77 @@ def render_intervention_studio() -> None:
         ]
         st.dataframe(pd.DataFrame(pred_rows), width="stretch", hide_index=True)
 
+    with t3:
+        if val_records:
+            st.dataframe(pd.DataFrame(val_records), width="stretch", hide_index=True)
+        else:
+            st.caption("No locked independent validation trials were executed for this ledger.")
+
 
 # ---------------------------------------------------------------------------
 # PAGE 5 — CONTINUOUS CAUSAL DRIFT LAB
 # ---------------------------------------------------------------------------
 def render_drift_lab() -> None:
     st.title("Continuous Causal Drift Lab")
-    st.markdown('<div class="rz-subtitle">CUSUM residual monitoring, consistent power-posterior tempering, and post-shift causal recovery.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="rz-subtitle">CUSUM forecast residual monitoring, consistent power-posterior tempering, and post-shift causal recovery.</div>', unsafe_allow_html=True)
+
+    if st.session_state.get("drift_last_error"):
+        st.error(st.session_state["drift_last_error"])
 
     tab_live, tab_bench = st.tabs(["Live Drift Experiment", "Recorded Drift Benchmark (results/drift_results.csv)"])
 
     with tab_live:
-        c1, c2, c3, c4 = st.columns([1, 1, 1, 1.3])
+        c1, c2, c3, c4, c5 = st.columns([0.9, 0.9, 0.9, 1.3, 0.8])
         d_seed = c1.number_input("Drift Seed", min_value=0, max_value=99999, value=6000, step=1)
         d_thresh = c2.slider("CUSUM Threshold", 2.5, 7.0, 4.5, 0.25)
         d_factor = c3.slider("Temper Factor", 0.02, 0.50, 0.05, 0.01)
-        if c4.button("Run Live Drift Experiment", type="primary", width="stretch"):
+        cur_res = st.session_state.get("drift_live_result")
+        cur_key = (int(d_seed), round(float(d_thresh), 4), round(float(d_factor), 4))
+        already_drift = cur_res is not None and st.session_state.get("drift_config_key") == cur_key
+        if c4.button("Run Live Drift Experiment", type="primary", disabled=already_drift, width="stretch"):
             run_live_drift_experiment(int(d_seed), cusum_threshold=float(d_thresh), temper_factor=float(d_factor))
+            st.rerun()
+        if c5.button("Reset Drift", width="stretch"):
+            st.session_state["drift_live_result"] = None
+            st.session_state["drift_config_key"] = None
+            st.session_state["drift_last_error"] = None
             st.rerun()
 
         res = st.session_state.get("drift_live_result")
         if res is None:
-            st.info("Click **Run Live Drift Experiment** to execute a real unannounced mechanism shift and observe CUSUM detection + tempering.")
+            st.info("Click **Run Live Drift Experiment** to execute a real unannounced causal mechanism shift and observe CUSUM detection + posterior tempering.")
         else:
             ev_only = res["evaluator_only"]
-            show_eval = st.checkbox("Show Evaluator-Known Regime Annotations (Post-Hoc Only)", value=False)
+            p_opt = res["post_optimization"]
+            dec_cat = p_opt.get("decision_category", "ABSTAIN")
+            post_status = res.get("post_status", "uncertain")
+
+            # Gracefully report undetected drift or incomplete post-drift recovery
+            if not res["alarm_detected"]:
+                st.warning("Engine CUSUM Alarm Not Triggered: The rolling residual did not cross the threshold within the monitoring window, so stale pre-drift weights remained untempered.")
+            elif p_opt.get("abstained"):
+                reasons_hr = format_abstention_reasons(p_opt.get("abstention_reasons", []))
+                st.info("Post-Drift Recovery Detected Shift, Intervention Abstained: " + " ".join(reasons_hr))
+
             k1, k2, k3, k4 = st.columns(4)
             with k1:
-                render_kpi_card("Pre-Drift Belief", ", ".join(res["pre_hypothesis"]) or "None", f"False alarms: {res['false_alarms']}", "blue")
+                render_kpi_card("Pre-Drift Hypothesis", ", ".join(res["pre_hypothesis"]) or "None", f"Pre posterior: {res.get('pre_posterior_prob', 0.0):.1%}", "blue")
             with k2:
-                render_kpi_card("Engine CUSUM Alarm", f"Step {res['alarm_step']}" if res["alarm_detected"] else "Not Triggered", f"Temper factor: {res['temper_factor']}", "amber" if res["alarm_detected"] else "slate")
+                render_kpi_card("Engine CUSUM Alarm", f"Step {res['alarm_step']}" if res["alarm_detected"] else "Not Triggered", f"Total engine alarms: {res.get('total_engine_alarms', 0)} | Temper: {res['temper_factor']}", "amber" if res["alarm_detected"] else "red")
             with k3:
-                render_kpi_card("Post-Drift Belief", ", ".join(res["post_hypothesis"]) or "None", f"Posterior prob: {res['post_posterior_prob']:.3f}", "teal")
+                render_kpi_card("Post-Drift Hypothesis", ", ".join(res["post_hypothesis"]) or "None", f"Joint posterior: {res['post_posterior_prob']:.1%} ({post_status.replace('_', ' ').upper()})", "teal" if post_status == "hypothesis_supported" else "amber")
             with k4:
-                p_opt = res["post_optimization"]
-                render_kpi_card("Post-Drift Decision", p_opt.get("decision_category", "ABSTAIN"), f"Delay: {res['detection_delay'] if res['detection_delay'] is not None else 'N/A'} steps", "teal" if not p_opt.get("abstained") else "slate")
+                rec = p_opt.get("recommended_intervention")
+                rec_txt = f"{rec['knob']} @ {rec['dose_percent']:.0f}%" if rec else "Safety Withheld"
+                render_kpi_card("Post-Drift Intervention", dec_cat, rec_txt, "teal" if dec_cat == "PREVENT" else ("amber" if dec_cat == "MITIGATE" else "slate"))
 
+            show_eval = st.checkbox("Show Evaluator-Derived Regime Annotations (Post-Hoc Only — Hidden from Engine)", value=False)
             if show_eval:
-                st.caption(
-                    f"Evaluator-Only Regime Labels: Pre-drift truth `{ev_only['pre_truth']}` -> Post-drift truth `{ev_only['post_truth']}` "
-                    f"(shift occurred unannounced at step `{ev_only['regime_shift_step']}`; engine never observed these labels)."
+                delay_txt = f"{ev_only['detection_delay']} steps" if ev_only["detection_delay"] is not None else "Undetected (N/A)"
+                st.info(
+                    f"**Evaluator-Derived Metrics (Hidden Regime Labels):** Pre-drift truth `{ev_only['pre_truth']}` -> Post-drift truth `{ev_only['post_truth']}` "
+                    f"at step `{ev_only['regime_shift_step']}` | Detection delay: `{delay_txt}` | "
+                    f"Pre-shift false alarms: `{ev_only['false_alarms']}` | Post-drift exact match: `{ev_only['post_exact_match']}`."
                 )
 
             st.plotly_chart(
@@ -555,10 +772,7 @@ def render_drift_lab() -> None:
                 ),
                 width="stretch",
             )
-            st.dataframe(pd.DataFrame([
-                {k: v for k, v in row.items() if k != "inclusion"}
-                for row in res["timeline"]
-            ]), width="stretch", hide_index=True)
+            st.dataframe(pd.DataFrame([{k: v for k, v in row.items() if k != "inclusion"} for row in res["timeline"]]), width="stretch", hide_index=True)
 
     with tab_bench:
         bundle = load_benchmark_bundle(RESULTS_DIR)
@@ -566,16 +780,16 @@ def render_drift_lab() -> None:
         if df_dr is None or df_dr.empty:
             st.info("No `results/drift_results.csv` found.")
         else:
+            st.caption("Metrics below combine engine outcomes (`post_decision_category`, `post_abstained`) with evaluator-derived regime shift truth (`detected`, `detection_delay`, `false_alarm`, `post_subset_acc`).")
             m1, m2, m3, m4 = st.columns(4)
             with m1:
-                render_kpi_card("Detection Rate", fmt_pct(df_dr["detected"].mean()), f"False alarms: {fmt_pct(df_dr['false_alarm'].mean())}", "teal")
+                render_kpi_card("Evaluator Detection Rate", fmt_pct(df_dr["detected"].mean()), f"Evaluator false alarms: {fmt_pct(df_dr['false_alarm'].mean())}", "teal")
             with m2:
-                render_kpi_card("Mean Detection Delay", f"{df_dr['detection_delay'].dropna().mean():.2f} steps", f"n={len(df_dr)} held-out drift envs", "amber")
+                render_kpi_card("Evaluator Mean Delay", f"{df_dr['detection_delay'].dropna().mean():.2f} steps", f"Across n={len(df_dr)} drift envs", "amber")
             with m3:
-                render_kpi_card("Post-Drift Accuracy", fmt_pct(df_dr["post_subset_acc"].mean()), f"Post-drift F1: {fmt_metric(df_dr['post_f1'].mean())}", "teal")
+                render_kpi_card("Evaluator Post-Drift Acc.", fmt_pct(df_dr["post_subset_acc"].mean()), f"Mean F1: {fmt_metric(df_dr['post_f1'].mean())}", "teal")
             with m4:
-                mit_col = "post_decision_category" if "post_decision_category" in df_dr.columns else None
-                mit_rate = (df_dr[mit_col] == "MITIGATE").mean() if mit_col else 0.0
+                mit_rate = (df_dr["post_decision_category"] == "MITIGATE").mean() if "post_decision_category" in df_dr.columns else float("nan")
                 render_kpi_card("Post-Drift Mitigation", fmt_pct(mit_rate), f"Abstention: {fmt_pct(df_dr['post_abstained'].mean())}", "blue")
             st.dataframe(df_dr, width="stretch", hide_index=True)
 
@@ -585,15 +799,15 @@ def render_drift_lab() -> None:
 # ---------------------------------------------------------------------------
 def render_scientific_benchmark() -> None:
     st.title("Scientific Benchmark & Ablation Analysis")
-    st.markdown('<div class="rz-subtitle">Read-only presentation of archived V1 and fresh V2 benchmark CSV/JSON artifacts.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="rz-subtitle">Read-only reporting from archived V1 and fresh V2 synthetic benchmark artifacts with complete outcome accounting.</div>', unsafe_allow_html=True)
 
     fresh = load_benchmark_bundle(RESULTS_DIR)
     v1_arch = load_benchmark_bundle(RESULTS_V1_DIR)
 
     st.info(
-        "**Benchmark Transparency & Versioning Notice**: "
-        "Archived Phase 2 V1 results (`results/v1/`, seeds `1000..4009`) and Fresh Phase 2.5 results (`results/`, seeds `1100..4109`, comparing frozen V1 and revised V2 on identical environments) are displayed separately. "
-        "A 4-line post-benchmark refinement step-down guard in `rootzero/optimizer.py` (requiring `paired_risk_reduction_lcb_95 >= 0.10` before stepping down in mitigation pre-lock refinement) was added after the fresh benchmark artifacts were written and verified via all 60 tests."
+        "**Benchmark Transparency & Post-Benchmark Disclosure**: "
+        "Archived Phase 2 V1 results (`results/v1/`, seeds `1000..4009`) and Fresh Phase 2.5 results (`results/`, seeds `1100..4109`, comparing frozen V1 and revised V2 on identical synthetic environments) are kept separate and unmodified. "
+        "A 4-line post-benchmark refinement step-down guard in `rootzero/optimizer.py` (requiring `paired_risk_reduction_lcb_95 >= 0.10` before stepping down pre-lock mitigation candidates) was added after these benchmark artifacts were generated and verified by automated unit tests."
     )
 
     view_choice = st.radio(
@@ -603,6 +817,7 @@ def render_scientific_benchmark() -> None:
     )
     bundle = fresh if "Fresh" in view_choice else v1_arch
     df_sum = bundle["summary"]
+    df_raw = bundle["raw"]
     manifest = bundle["manifest"]
     df_bud = bundle["budget_curves"]
     df_d07 = bundle["dose07"]
@@ -613,15 +828,45 @@ def render_scientific_benchmark() -> None:
 
     if manifest:
         st.caption(
-            f"Mode: `{manifest.get('mode')}` | Environments: `{manifest.get('environment_count')}` | "
+            f"Mode: `{manifest.get('mode')}` | Synthetic Environments: `{manifest.get('environment_count')}` | "
             f"Clusters: `{manifest.get('cluster_count')}` | Runtime: `{fmt_metric(manifest.get('total_runtime_sec'), '{:.1f}')}s` | "
             f"Families: `{manifest.get('family_counts')}`"
         )
 
     fam_opts = ["ALL", "ordinary", "twins", "nonlinear", "null_control"]
-    fam_sel = st.selectbox("Filter by Environment Family", [f for f in fam_opts if f in set(df_sum["family"])], key="bench_fam")
+    fam_sel = st.selectbox(
+        "Filter by Environment Family",
+        [f for f in fam_opts if f in set(df_sum["family"])],
+        format_func=display_family_name,
+        key="bench_fam",
+    )
 
-    st.plotly_chart(fig_v1_v2_decision_stacked(df_sum, fam_sel), width="stretch")
+    st.plotly_chart(fig_v1_v2_decision_stacked(df_sum, df_raw, fam_sel), width="stretch")
+
+    acc_df = compute_complete_outcome_accounting(df_sum, df_raw, family=fam_sel)
+    if not acc_df.empty:
+        with st.expander("Complete Outcome Accounting Audit (Issued Recommendations vs. Validated Success = 100%)", expanded=False):
+            st.caption(
+                "`Issued Recommendations` measures any non-abstaining output (including uncertified forced recommendations in the no-abstention ablation), "
+                "whereas `Validated Total` counts only recommendations verified effective and valid on evaluator replicas."
+            )
+            fmt_acc = pd.DataFrame([
+                {
+                    "Method": r["method_label"],
+                    "Envs": r["n_envs"],
+                    "Issued Recs": fmt_pct(r["issued_recommendations"]),
+                    "Validated PREVENT": fmt_pct(r["validated_prevent"]),
+                    "Validated MITIGATE": fmt_pct(r["validated_mitigate"]),
+                    "Validated Total": fmt_pct(r["validated_total"]),
+                    "Forced / Uncertified": fmt_pct(r["uncertified_forced"]),
+                    "Incorrect Rec.": fmt_pct(r["incorrect_rec"]),
+                    "Abstained": fmt_pct(r["abstained"]),
+                    "Unclassified": fmt_pct(r["unclassified"]),
+                    "Accounted Total": fmt_pct(r["total_accounted"]),
+                }
+                for _, r in acc_df.iterrows()
+            ])
+            st.dataframe(fmt_acc, width="stretch", hide_index=True)
 
     c1, c2 = st.columns(2)
     with c1:
@@ -629,12 +874,25 @@ def render_scientific_benchmark() -> None:
     with c2:
         st.plotly_chart(fig_dose07_scatter_plotly(df_d07), width="stretch")
 
-    st.subheader(f"Method & Ablation Table ({fam_sel})")
+    # Empirical 7% Prediction Interval Coverage Audit
+    cov_df = compute_dose07_coverage_stats(df_d07)
+    if not cov_df.empty:
+        rz_cov = cov_df[cov_df["method"] == "rootzero_active"]
+        if not rz_cov.empty:
+            r0 = rz_cov.iloc[0]
+            st.warning(
+                f"**Empirical Prediction Interval Undercoverage (Untested 7% Dose):** Across `n={r0['n_predictions']}` causal knob predictions for "
+                f"{r0['method_label']}, MAE is `{r0['mae_pp']:.2f} pp` (`RMSE {r0['rmse_pp']:.2f} pp`), and empirical 95% bootstrap interval coverage is "
+                f"**`{r0['empirical_ci95_coverage']*100:.1f}%`** (`{r0['undercoverage_pp']:.1f} pp` below nominal `95.0%`) due to finite `n=24` probe-batch bootstrap bounds and PAVA step interpolation."
+            )
+
+    st.subheader(f"Method & Ablation Comparison Table ({display_family_name(fam_sel)})")
     sub = df_sum[df_sum["family"] == fam_sel].copy()
+    sub["Method"] = sub["method"].map(display_method_name)
     display_cols = [c for c in [
-        "method", "category", "n_envs", "n_clusters",
+        "Method", "n_envs", "n_clusters",
         "exact_subset_acc_mean", "inclusion_f1_mean",
-        "prevent_success_mean", "mitigate_success_mean", "success_all_mean",
+        "prevent_success_mean", "mitigate_success_mean", "coverage_mean",
         "abstained_mean", "incorrect_rec_mean",
         "actual_risk_reduction_mean", "rec_dose_mean",
         "abs_dose_gap_vs_exhaustive_mean", "abs_dose_gap_vs_oracle_mean",
@@ -643,26 +901,30 @@ def render_scientific_benchmark() -> None:
     st.dataframe(sub[display_cols].round(4), width="stretch", hide_index=True)
 
     if not sub.empty:
-        st.subheader("Honest Comparison & Limitations")
+        st.subheader("Honest Baseline Tradeoffs & Limitations")
         rz_r = sub[sub["method"] == "rootzero_active"]
         rnd_r = sub[sub["method"] == "random_selection"]
         exh_r = sub[sub["method"] == "exhaustive_reference"]
         notes = []
-        if not rz_r.empty and not rnd_r.empty and "mitigate_success_mean" in sub.columns:
+        if not rz_r.empty and not rnd_r.empty:
             rz0, rn0 = rz_r.iloc[0], rnd_r.iloc[0]
             notes.append(
-                f"- **Baseline Tradeoffs ({fam_sel})**: `random_selection` achieved `{fmt_metric(rn0.get('exact_subset_acc_mean'))}` subset accuracy "
-                f"and `{fmt_metric(rn0.get('mitigate_success_mean'))}` mitigation at cost `{fmt_metric(rn0.get('total_cost_mean'), '{:.2f}')}` "
-                f"(vs. `{fmt_metric(rz0.get('exact_subset_acc_mean'))}` / `{fmt_metric(rz0.get('mitigate_success_mean'))}` at cost `{fmt_metric(rz0.get('total_cost_mean'), '{:.2f}')}` for `rootzero_active`)."
+                f"- **Random Selection Outperforms ROOTZERO on Some Final Metrics ({display_family_name(fam_sel)})**: "
+                f"`{display_method_name('random_selection')}` achieved `{fmt_pct(rn0.get('exact_subset_acc_mean'))}` final subset accuracy "
+                f"and `{fmt_pct(rn0.get('mitigate_success_mean', rn0.get('success_all_mean')))}` validated success at cost `{fmt_metric(rn0.get('total_cost_mean'), '{:.2f}')}` "
+                f"(vs. `{fmt_pct(rz0.get('exact_subset_acc_mean'))}` subset accuracy and `{fmt_pct(rz0.get('mitigate_success_mean', rz0.get('success_all_mean')))}` validated success "
+                f"at cost `{fmt_metric(rz0.get('total_cost_mean'), '{:.2f}')}` for `{display_method_name('rootzero_active')}`), "
+                f"reflecting higher total exploration sampling in random policy whereas ROOTZERO reaches higher accuracy earlier in the budget curve."
             )
         if not rz_r.empty and not exh_r.empty and "prevent_success_mean" in sub.columns:
             rz0, ex0 = rz_r.iloc[0], exh_r.iloc[0]
             notes.append(
-                f"- **Exhaustive Reference ({fam_sel})**: `exhaustive_reference` achieved `{fmt_metric(ex0.get('prevent_success_mean'))}` prevent / "
-                f"`{fmt_metric(ex0.get('mitigate_success_mean'))}` mitigate at higher experimental cost (`{fmt_metric(ex0.get('total_cost_mean'), '{:.2f}')}` vs. `{fmt_metric(rz0.get('total_cost_mean'), '{:.2f}')}`)."
+                f"- **Exhaustive Search Reference ({display_family_name(fam_sel)})**: `{display_method_name('exhaustive_reference')}` achieved "
+                f"`{fmt_pct(ex0.get('prevent_success_mean'))}` PREVENT / `{fmt_pct(ex0.get('mitigate_success_mean'))}` MITIGATE "
+                f"at higher cost (`{fmt_metric(ex0.get('total_cost_mean'), '{:.2f}')}` vs. `{fmt_metric(rz0.get('total_cost_mean'), '{:.2f}')}`)."
             )
-        notes.append("- **Statistical Power of Locked 48-Replica Validation**: Certifying `exact_binomial_upper_95 <= 0.15` requires `<= 2/48` failures (`4.17%`), limiting `PREVENT` certification when true residual risk lies near the threshold.")
-        notes.append("- **Single-Control Scope**: Simultaneous multi-knob dose optimization is not included in this phase.")
+        notes.append("- **Statistical Power Ceiling of Locked 48-Replica Validation**: Certifying `exact_binomial_upper_95 <= 15%` requires `<= 2/48` failures (`4.17%`), keeping `PREVENT` conservative when residual risk sits near 5–15%.")
+        notes.append("- **Single-Control Scope**: Combined simultaneous multi-control dose optimization is out of scope for this phase.")
         st.markdown("\n".join(notes))
 
 
@@ -671,11 +933,15 @@ def render_scientific_benchmark() -> None:
 # ---------------------------------------------------------------------------
 def render_evidence_ledger() -> None:
     st.title("Evidence Ledger — Complete Audit Trail")
-    st.markdown('<div class="rz-subtitle">Full machine-readable record of priors, selection scores, observations, predictions, validation, and decisions.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="rz-subtitle">Full machine-readable JSON audit of priors, active selection scores, dose curves, locked validation, and costs.</div>', unsafe_allow_html=True)
 
     avail = _get_available_ledgers()
     options = list(avail.keys()) + ["Archived smoke_results.json"]
-    choice = st.selectbox("Select Ledger Source", options, key="ledger_page_src")
+    cur = st.session_state.get("active_ledger_source")
+    idx = options.index(cur) if cur in options else 0
+    choice = st.selectbox("Select Ledger Source", options, index=idx, key="ledger_page_src")
+    if choice in avail:
+        st.session_state["active_ledger_source"] = choice
 
     if choice == "Archived smoke_results.json":
         smoke = safe_read_json(ROOT_DIR / "smoke_results.json")
@@ -688,25 +954,37 @@ def render_evidence_ledger() -> None:
         ledger = avail.get(choice)
 
     if not ledger:
-        st.info("No ledger data available.")
+        st.info("No ledger data available. Run an investigation in **Causal Arena** or **Causal Investigation Lab**.")
         return
 
     eff = ledger.get("intervention_effectiveness", {})
     opt = ledger.get("optimization", {})
-    bud = ledger.get("budget_accounting", {})
     cat = eff.get("decision_category", opt.get("decision_category", "ABSTAIN"))
+    rec = eff.get("recommended_intervention")
+    reasons_raw = opt.get("abstention_reasons", [])
+    reasons_hr = format_abstention_reasons(reasons_raw)
 
-    k1, k2, k3, k4 = st.columns(4)
+    _render_reconciled_budget_strip(ledger)
+
+    k1, k2, k3 = st.columns([0.8, 1.4, 1.0])
     with k1:
         st.markdown(f"**Decision Category**<br/>{decision_badge_html(cat)}", unsafe_allow_html=True)
+        val_n = int(eff.get("final_validation_n", 0))
+        val_f = int(eff.get("final_validation_failures", 0))
+        st.caption(f"Locked Validation: `n={val_n}`, `failures={val_f}`")
     with k2:
-        rec = eff.get("recommended_intervention")
         rec_lbl = f"{rec['knob']} @ {rec['dose_percent']:.0f}%" if rec else "None (Abstained)"
-        render_kpi_card("Recommendation", rec_lbl, f"Abstention reasons: {', '.join(opt.get('abstention_reasons', [])) or 'None'}", "teal" if rec else "slate")
+        sub_txt = reasons_hr[0] if reasons_hr else "Certified via locked independent validation."
+        render_kpi_card("Recommendation Summary", rec_lbl, sub_txt, "teal" if rec else "slate")
     with k3:
-        render_kpi_card("Total Cost / Batches", f"{bud.get('total_cost', 0.0):.2f} / {bud.get('total_batches', 0)}", f"Total replicas: {bud.get('total_replicas', 0)}", "blue")
-    with k4:
-        render_kpi_card("Locked Validation n", f"{eff.get('final_validation_n', 0)}", f"Failures: {eff.get('final_validation_failures', 0)}", "amber")
+        rem_r = eff.get("remaining_failure_risk")
+        ub_r = eff.get("remaining_failure_risk_upper_95") or eff.get("exact_binomial_upper_95")
+        render_kpi_card("Remaining Risk / 95% UB", f"{fmt_pct(rem_r)} / {fmt_pct(ub_r)}", "Independent post-intervention risk", "amber" if rem_r is not None else "slate")
+
+    if reasons_hr:
+        with st.expander("Human-Readable Abstention Explanations (Original Technical Codes Preserved in JSON)", expanded=True):
+            for code, msg in zip(reasons_raw, reasons_hr):
+                st.markdown(f"- {msg} *(raw code: `{code}`)*")
 
     st.subheader("Chronological Experiment Timeline")
     tl = ledger.get("timeline", [])
@@ -717,13 +995,13 @@ def render_evidence_ledger() -> None:
                 "Stage": e.get("stage", ""),
                 "Role": e.get("role", ""),
                 "Knob": e.get("knob", ""),
-                "Dose": e.get("dose"),
+                "Dose": f"{float(e['dose']):.0%}" if e.get("dose") is not None else None,
                 "Cost": e.get("cost"),
                 "n": e.get("n"),
                 "Benefit (ms)": round(e["mean_benefit_ms"], 2) if e.get("mean_benefit_ms") is not None else None,
-                "Fail Rate": round(e["observed_failure_rate"], 3) if e.get("observed_failure_rate") is not None else None,
-                "Top Subset Before": round(max(e["posterior_before"]), 3) if e.get("posterior_before") else None,
-                "Top Subset After": round(max(e["posterior_after"]), 3) if e.get("posterior_after") else None,
+                "Fail Rate": f"{float(e['observed_failure_rate']):.1%}" if e.get("observed_failure_rate") is not None else None,
+                "Top Post. Before": f"{max(e['posterior_before']):.1%}" if e.get("posterior_before") else None,
+                "Top Post. After": f"{max(e['posterior_after']):.1%}" if e.get("posterior_after") else None,
             }
             for e in tl
         ])
@@ -736,6 +1014,12 @@ def render_evidence_ledger() -> None:
     else:
         st.caption("No locked validation trials executed (abstained prior to validation or insufficient budget).")
 
+    post_ver = ledger.get("post_investigation_verification", [])
+    if post_ver:
+        st.subheader("Post-Investigation 7% Dose Verification Log (Separate from Locked Validation)")
+        st.caption("Fresh 7% batches triggered interactively in Intervention Studio are accounted separately and never overwrite locked validation records.")
+        st.dataframe(pd.DataFrame(post_ver), width="stretch", hide_index=True)
+
     ledger_json = json.dumps(ledger, indent=2)
     st.download_button(
         label="Download JSON Evidence Ledger",
@@ -745,5 +1029,5 @@ def render_evidence_ledger() -> None:
         type="primary",
     )
 
-    with st.expander("Raw JSON Evidence Ledger", expanded=False):
+    with st.expander("Raw JSON Evidence Ledger (Preserves Technical Reason Codes)", expanded=False):
         st.json(ledger)
