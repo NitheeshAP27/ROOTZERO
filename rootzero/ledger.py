@@ -1,0 +1,113 @@
+"""Structured, JSON-serializable Evidence Ledger for ROOTZERO investigations.
+
+Aggregates prior/posterior probabilities, experiment selection scores,
+tested magnitudes, observed vs. predicted outcomes, confidence intervals,
+experiment costs, independent validation results, and recommendation or
+abstention decisions. Contains no hidden simulator truth.
+"""
+import json
+from pathlib import Path
+from .bayes import MASKS
+from .contracts import KNOBS, COSTS, SLO_MS, MAX_DOSE
+
+
+SUBSET_LABELS = [
+    tuple(k for k, on in zip(KNOBS, mask) if on)
+    for mask in MASKS
+]
+
+
+def build_evidence_ledger(
+    discovery_result: dict,
+    optimization_result: dict,
+    *,
+    total_cost_budget: float,
+    discovery_budget: float,
+    max_experiments: int,
+    posterior_threshold: float,
+    metadata: dict | None = None,
+) -> dict:
+    """Assemble a complete, JSON-serializable Evidence Ledger dict."""
+    disc_cost = float(discovery_result.get("experiment_cost", 0.0))
+    dr_cost = float(optimization_result.get("dose_response_cost", 0.0))
+    val_cost = float(optimization_result.get("validation_cost", 0.0))
+    total_cost = disc_cost + dr_cost + val_cost
+
+    disc_steps = list(discovery_result.get("steps", []))
+    opt_timeline = list(optimization_result.get("timeline", []))
+    timeline = disc_steps + opt_timeline
+
+    # Collect all tested intervention magnitudes across all stages per knob
+    tested_magnitudes_all: dict[str, list[float]] = {k: [] for k in KNOBS}
+    for ev in timeline:
+        k = ev.get("knob")
+        d = ev.get("dose")
+        if k in tested_magnitudes_all and d is not None:
+            val = float(d)
+            if not any(abs(val - x) <= 1e-9 for x in tested_magnitudes_all[k]):
+                tested_magnitudes_all[k].append(val)
+    for k in tested_magnitudes_all:
+        tested_magnitudes_all[k].sort()
+
+    return {
+        "schema_version": "1.0",
+        "metadata": {
+            "knobs": list(KNOBS),
+            "costs": dict(zip(KNOBS, COSTS)),
+            "slo_ms": float(SLO_MS),
+            "max_dose": float(MAX_DOSE),
+            "total_cost_budget": float(total_cost_budget),
+            "discovery_budget": float(discovery_budget),
+            "max_discovery_experiments": int(max_experiments),
+            "posterior_threshold": float(posterior_threshold),
+            "target_risk": float(optimization_result["target_risk"]),
+            "search_resolution": float(optimization_result["resolution"]),
+            "dose_bounds": list(optimization_result["dose_bounds"]),
+            **(metadata or {}),
+        },
+        "observation_summary": discovery_result.get("observation_summary", {}),
+        "priors_and_posteriors": {
+            "subset_labels": [list(s) for s in SUBSET_LABELS],
+            "prior_probabilities": discovery_result.get("prior_probabilities", []),
+            "posterior_probabilities": discovery_result.get("posterior_probabilities", []),
+            "prior_inclusion": discovery_result.get("prior_inclusion", {}),
+            "posterior_inclusion": discovery_result.get("inclusion", {}),
+            "expected_effects_ms": discovery_result.get("expected_effects_ms", {}),
+            "active_hypothesis": discovery_result.get("active_hypothesis", []),
+            "posterior_probability": float(discovery_result.get("posterior_probability", 0.0)),
+            "entropy_final": float(discovery_result.get("entropy_final", 0.0)),
+        },
+        "discovery": {
+            "status": discovery_result.get("status", "uncertain"),
+            "stopping_reason": discovery_result.get("stopping_reason", ""),
+            "model_mismatch_warning": bool(discovery_result.get("model_mismatch_warning", False)),
+            "experiment_count": int(discovery_result.get("experiment_count", 0)),
+            "experiment_cost": disc_cost,
+            "steps": disc_steps,
+        },
+        "dose_response": optimization_result.get("dose_response", {}),
+        "tested_magnitudes": tested_magnitudes_all,
+        "optimization": {
+            "candidate_knobs_evaluated": optimization_result.get("candidate_knobs_evaluated", []),
+            "independent_validation": optimization_result.get("independent_validation", []),
+            "recommended_intervention": optimization_result.get("recommended_intervention"),
+            "abstained": bool(optimization_result.get("abstained", True)),
+            "abstention_reasons": optimization_result.get("abstention_reasons", []),
+        },
+        "budget_accounting": {
+            "discovery_cost": disc_cost,
+            "dose_response_cost": dr_cost,
+            "validation_cost": val_cost,
+            "total_cost": total_cost,
+            "total_experiments": len(timeline),
+            "budget_remaining": float(max(0.0, float(total_cost_budget) - total_cost)),
+        },
+        "timeline": timeline,
+    }
+
+
+def save_ledger(ledger: dict, path: str | Path) -> Path:
+    """Persist Evidence Ledger as formatted JSON."""
+    out = Path(path)
+    out.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+    return out
