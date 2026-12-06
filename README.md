@@ -2,190 +2,150 @@
 
 > **Same symptoms. Different causes. Minimum intervention.**
 
-SpectoV National Hackathon 2026 | Problem Statement: **SNH-AI-01 — CausalTwin**
+SpectoV National Hackathon 2026 | Problem Statement: **SNH-AI-01 — CausalTwin**  
+Active Branch: `advanced-research` (`v1.2-memory` / commit `8066eff`) | Protected Stable Release: `master` (`v1.0-stable`)
 
 ---
 
 ## 1. Executive Summary
 
-ROOTZERO is an autonomous causal digital twin and decision-validation engine for diagnosing and mitigating latency SLO violations (`> 150 ms`) across four operational controls (`cache`, `database`, `workers`, `logging`) without access to hidden fault labels. Instead of relying on passive telemetry correlation, ROOTZERO designs cost-aware active experiments (`do(knob, level)`), maintains an exact Bayesian posterior over all $2^4 = 16$ causal control subsets, learns nonparametric monotone dose-response curves, and issues interventions only after locked independent 48-replica statistical certification under a **PREVENT / MITIGATE / ABSTAIN** protocol.
+ROOTZERO is an autonomous causal digital twin and decision-validation engine for diagnosing and mitigating latency SLO violations (`> 150 ms`) across four operational controls (`cache`, `database`, `workers`, `logging`) without access to hidden simulator fault labels. Rather than stopping at passive telemetry correlation, ROOTZERO designs cost-aware active interventions (`do()` / `do_joint()`), updates exact conjugate Bayesian posteriors across all $2^4 = 16$ causal control subsets, learns nonparametric monotone single- and pairwise joint dose-response curves, persists validated public evidence safely across episodes via local SQLite memory, detects unannounced causal drift via CUSUM + power-posterior tempering, and certifies recommendations strictly after single-pass independent 48-replica statistical validation (**PREVENT / MITIGATE / ABSTAIN**).
+
+*Scope disclosure: All reported quantitative evaluations are conducted on synthetic digital twin environments (`causal_arena`); no live production telemetry or global optimality proof is claimed.*
 
 ---
 
-## 2. Original Problem Statement & Why Correlation Fails
+## 2. Originality & Problem Statement (`SNH-AI-01 — CausalTwin`)
 
-Complex cloud services routinely suffer recurring latency spikes whose observational telemetry looks indistinguishable across different failure modes:
-- **Confounding and Collinearity:** Shared workload demand drives all subsystems upward together; regressions and tree-importance rankings split credit across correlated proxies.
-- **Exact Observational Equivalence:** Two systems can emit bit-for-bit identical baseline latency, demand, pressure proxies, and event logs while failing for completely different underlying reasons (`workers` vs. `logging`). Under exact proxy symmetry, no passive model—linear OLS, Random Forest, or lagged correlation—can identify the true causal lever better than uniform guessing (`10.0%` exact subset accuracy across 40 fresh twin environments).
+### Why Passive Correlation Fails
+Operational cloud telemetry exhibits severe confounding and observational equivalence:
+- **Collinearity:** Workload demand drives all subsystem pressure proxies upward simultaneously, causing regression and tree feature-importance models to misallocate causal credit.
+- **Exact Observational Equivalence:** Two systems can produce bit-for-bit identical baseline telemetry (`180 ticks x 7 columns`) and identical workload event streams while failing from completely different root causes (`workers` vs. `logging`). Across `40` fresh synthetic twin environments, passive OLS Regression and Random Forest both score **`10.0%`** exact subset accuracy—indistinguishable from chance guessing on twin structures.
+
+### What Makes ROOTZERO Original
+1. **Twin-Fair Experimental Inference:** A bounded OLS observational prior (`max_logit_tilt = 0.6`) strictly collapses to uniform `1/16` whenever subsystem pressures are equal, forcing active `do(knob, level)` experimentation to break observational symmetry.
+2. **Paired Counterfactual Replication Inside `do()`:** Every experimental query evaluates matched control and treatment disturbances across independent 24-replica batches (`0%` = exact sham), while keeping simulator weights, seeds, and generator family labels strictly isolated from `rootzero/`.
+3. **Separated Discovery vs. Safety-Gated Action (`PREVENT / MITIGATE / ABSTAIN`):** Reaching `>= 90%` discovery confidence never authorizes action automatically; every recommendation must clear an independent single-pass `48`-replica locked statistical check without post-validation candidate switching.
+4. **Latency-Space Joint Multi-Control Modeling (Phase 8.1):** Combines marginal single-control models in paired latency space (`JointResponseModel`) to avoid naive additive failure probability errors, quantifies interaction calibration (`calibration_factor`, sub-/super-additive detection), and compares weighted operational cost against single-control candidates.
+5. **Contradiction-Safe Persistent Causal Memory (Phase 8.2):** Reuses validated SQLite knowledge conservatively (strictly capped `< 0.90` threshold so fresh confirmation is mandatory), automatically detects twin/regime contradictions, downweights stale records for audit without erasing history, and reverts cleanly to fresh Bayesian inference.
 
 ---
 
 ## 3. Signature Observationally Identical Twin Experiment
 
-ROOTZERO resolves observational equivalence by querying a pair of causal twins (`System 1 / A` and `System 2 / B`, generated via `causal_arena.simulator.make_twin_pair`) whose public `observe()` telemetry arrays and workload event streams are mathematically identical (`np.array_equal == True`):
+On Development Seed `7` (`demo.py` and `Causal Arena`), Twin A and Twin B expose bitwise-identical baseline observations (`np.array_equal == True`) while masking disjoint mechanisms:
 
-| Twin Property (Development Seed 7 Demo) | System A (Twins) | System B (Twins) |
+| Property (Development Seed 7 Demo) | System A (`twins`) | System B (`twins`) |
 | :--- | :--- | :--- |
-| Baseline Observation & Event Stream | Identical (`180 ticks x 7 cols`) | Identical (`180 ticks x 7 cols`) |
-| Hidden Active Control (Post-Hoc Reveal) | `('workers',)` | `('logging',)` |
-| Active Experimental Inference (`do`) | `workers` (MAP posterior `0.737`, 8 trials) | `logging` (MAP posterior `0.731`, 8 trials) |
-| Locked Certified Decision (`48` replicas) | `PREVENT` via `workers @ 30%` (risk `4.2%`, 95% exact UB `12.5%`) | `PREVENT` via `logging @ 30%` (risk `4.2%`, 95% exact UB `12.5%`) |
+| Baseline Observation & Events | Identical (`180 ticks x 7 cols`) | Identical (`180 ticks x 7 cols`) |
+| Revealed Truth (Post-Hoc Only) | `('workers',)` | `('logging',)` |
+| Active Bayesian Discovery | `['workers']` (`p = 0.737`, 8 trials) | `['logging']` (`p = 0.731`, 8 trials) |
+| Locked 48-Replica Certification | `PREVENT` via `workers @ 30%` (risk `4.2%`, 95% exact UB `12.5%`) | `PREVENT` via `logging @ 30%` (risk `4.2%`, 95% exact UB `12.5%`) |
 | Total Experimental Cost | `20.00` | `16.50` |
 
-*Note: Seed `7` is a curated development smoke demonstration (`demo.py` / `Causal Arena`), not independent held-out benchmark evidence.*
+*Note: Seed `7` is an interactive development demonstration (`demo.py` / `Causal Arena`), not independent held-out benchmark evidence.*
 
 ---
 
-## 4. Core Differentiating Capabilities
-
-1. **Public/Evaluator Isolation Boundary:** `rootzero/` imports only typed public contracts (`observe()`, `do(knob, level)` in `rootzero/contracts.py`) and numerical libraries—never `causal_arena` or `evaluation` internals.
-2. **Exact Subset Posterior + Deterministic Numerical Quadrature:** Evaluates all $16$ causal subsets via conjugate Gaussian linear regression and selects cost-normalized Expected Information Gain (EIG/cost) using 31-point Gauss-Hermite quadrature.
-3. **Zero-Leakage Symmetry-Preserving Prior:** Gentle bounded observational OLS prior (`max_logit_tilt = 0.6`) collapses strictly to uniform `1/16` whenever observed pressure columns are equal.
-4. **Nonparametric Dose-Response & Held-Out `7%` Prediction:** Uses Pool Adjacent Violators Algorithm (PAVA) isotonic curves with episode-level stratified bootstrap confidence intervals and lack-of-fit / non-monotonicity mismatch detection.
-5. **Single-Pass Locked Certification (`PREVENT / MITIGATE / ABSTAIN`):** Never switches candidates after locking on an independent 48-replica batch; separates complete prevention (`exact 95% binomial UB <= 15%`), partial paired relief (`paired 95% LCB >= 10 pp` with remaining risk disclosed), and safe abstention (`ABSTAIN`).
-6. **CUSUM Drift Adaptation & Structured Evidence Ledger:** Detects unannounced regime shifts via one-sided standardized residual CUSUM, applies consistent power-posterior tempering to sufficient statistics, replays post-shift evidence, and records every prior, trial, score, bound, and cost in JSON.
-
----
-
-## 5. System Architecture
+## 4. System Architecture (`v1.2-memory`)
 
 ```mermaid
 flowchart LR
-    ENV["Causal Arena / System Interface\nobserve() and do(knob, level)"] -->|Public Telemetry & Events| PRIOR["Symmetry-Preserving\nObservational Prior"]
-    PRIOR --> BAYES["16-Subset Conjugate Bayes\n(rootzero/bayes.py)"]
-    BAYES -->|31-pt Gauss-Hermite EIG / Cost| SELECT["Active Experiment Selector"]
-    SELECT -->|do(knob, 0.20)| ENV
-    ENV -->|Paired Replica Trial| CUSUM["CUSUM Residual Monitor\n& Power-Posterior Tempering"]
+    ENV["Causal Arena / Public Contract<br/>observe(), do(), do_joint()"] -->|Public Telemetry & Events| PRIOR["Symmetry-Preserving<br/>Observational Prior"]
+    MEM[("Local SQLite Causal Memory<br/>(rootzero/memory.py)<br/>Compatibility + Similarity Gate")] <-->|"Conservative Prior (<0.76) &<br/>Fresh Ledger Audit Persistence"| BAYES["16-Subset Conjugate Bayes<br/>31-pt GH EIG/Cost & Conflict Revert<br/>(rootzero/bayes.py)"]
+    PRIOR --> BAYES
+    BAYES -->|do(knob, 0.20)| ENV
+    ENV -->|Paired Trial| CUSUM["CUSUM Drift Monitor<br/>Temper + Mark Memory Stale"]
     CUSUM --> BAYES
-    BAYES -->|Posteriors & Inclusion| DR["PAVA Dose-Response +\nBootstrap UQ (dose_response.py)"]
-    ENV -->|0%, 5%, 10%, 20% + Ext. Probes| DR
-    DR -->|Locked Candidate (Pre-Lock)| VAL["Single-Pass 48-Replica\nLocked Validation (optimizer.py)"]
-    ENV -->|Independent Validation Batch| VAL
-    VAL --> DEC{"PREVENT / MITIGATE /\nABSTAIN"}
-    DEC --> LEDGER["Structured JSON Evidence Ledger\n(rootzero/ledger.py)"]
-    LEDGER --> UI["7-Page Streamlit Command Centre\n(app.py / dashboard/)"]
-```
-
-### Closed-Loop Operating Workflow
-
-```mermaid
-flowchart LR
-    O["1. Observe\nBaseline telemetry &\nsuniform twin prior"] --> I["2. Intervene\nActive EIG/cost do()\nbatched replicas"]
-    I --> D["3. Discover\n16-subset posterior &\nrestricted effects"]
-    D --> V["4. Validate\nPAVA curve + locked 48-rep\nPREVENT / MITIGATE / ABSTAIN"]
-    V --> A["5. Adapt\nCUSUM alarm -> temper\nweights & re-investigate"]
-    A -.->|New regime| I
+    BAYES -->|Supported Knobs & Posterior| DR["Single & Joint Dose-Response<br/>PAVA + Paired Latency Composition<br/>(dose_response.py / joint_response.py)"]
+    ENV -->|Single & Optional Joint Probes| DR
+    DR -->|Locked Stage-1 Candidate| VAL["Single-Pass 48-Replica<br/>Locked Validation<br/>(optimizer.py)"]
+    ENV -->|Independent 2x24 Replicas| VAL
+    VAL --> DEC{"PREVENT / MITIGATE /<br/>ABSTAIN"}
+    DEC --> LEDGER["JSON Evidence Ledger<br/>Reconciled Budgets & Memory Accounting<br/>(rootzero/ledger.py)"]
+    LEDGER --> UI["7-Page Streamlit Command Centre<br/>(app.py / dashboard/)"]
 ```
 
 ---
 
-## 6. PREVENT / MITIGATE / ABSTAIN Decision Framework
+## 5. Seven-Page Interactive Command Centre (`app.py`)
 
-| Outcome Category | Pre-Lock Criterion | Locked 48-Replica Statistical Requirement | Interpretation & Disclosure |
-| :--- | :--- | :--- | :--- |
-| **PREVENT** | Predicted 95% UB `<= 15%` (or near-qualifying cap prior to lock) | One-sided 95% Clopper-Pearson exact binomial upper bound `<= 0.15` (`<= 2 / 48` failures) | Smallest supported dose achieving SLO risk target among evaluated candidates. |
-| **MITIGATE** | Prevention infeasible; predicted paired reduction 95% LCB `>= 10 pp` (or point `>= 15 pp` with LCB `>= 0`) | One-sided 95% adjusted paired risk-reduction LCB `>= 0.10` (`10 pp`) AND observed point reduction `>= 0.10` AND treated rate `<` control rate | Certified meaningful partial relief only; explicitly reports remaining failure risk and bounds. |
-| **ABSTAIN** | No causal control supported, model mismatch, or infeasible within `<= 30%` bounds | Fails locked PREVENT and MITIGATE validation (or budget exhausted preserving validation reserve) | Refuses uncertified guesswork rather than re-rolling candidates post-validation. |
-
----
-
-## 7. Actual Synthetic Benchmark Results (`results/`, Fresh Phase 2.5 Holdout)
-
-All headline results below are computed from `100` fresh held-out synthetic environments (`80` independent twin-clustered units; `30` ordinary linear, `40` exact twins in 20 pairs, `20` held-out nonlinear threshold, `10` null control; seeds `1100–4109`, frozen before evaluation). See [`BENCHMARKS.md`](BENCHMARKS.md) for complete tables, CIs, and archived V1 comparisons.
-
-| Method | Subset Acc. | PREVENT | MITIGATE | Forced / Uncert. | Incorrect Rec. | ABSTAIN | Validated Coverage | Mean Cost |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Observational OLS Regression** | 58.0% | 9.0% | 32.0% | 0.0% | 0.0% | 59.0% | 41.0% | 9.45 |
-| **Observational Random Forest** | 45.0% | 10.0% | 33.0% | 0.0% | 0.0% | 57.0% | 43.0% | 10.18 |
-| **Random Experiment Selection** | **100.0%** | 5.0% | **57.0%** | 0.0% | 0.0% | 38.0% | **62.0%** | 18.65 |
-| **Greedy Benefit Selection** | 69.0% | 4.0% | 44.0% | 0.0% | 0.0% | 52.0% | 48.0% | 16.69 |
-| **ROOTZERO V1 (Frozen Prevent-Only)** | 98.0% | 5.0% | 0.0% | 0.0% | 0.0% | 95.0% | 5.0% | 17.18 |
-| **ROOTZERO V2 (Active EIG + Mitigate)** | **98.0%** | **5.0%** | **54.0%** | **0.0%** | **0.0%** | **41.0%** | **59.0%** | **18.06** |
-| **Exhaustive Search V2 (Reference)** | 100.0% | 8.0% | 58.0% | 0.0% | 0.0% | 34.0% | 66.0% | 26.25 |
-| **Ablation: No Observational Prior** | 98.0% | 5.0% | 53.0% | 0.0% | 0.0% | 42.0% | 58.0% | 18.11 |
-| **Ablation: No Abstention (Forced)** | 98.0% | 5.0% | 54.0% | 28.0% | 13.0% | 0.0% | 59.0% (100% issued) | 19.05 |
-
-Key measured highlights across synthetic evaluation suites:
-- **Exact Twin Identification:** `100.0%` exact subset accuracy across all `40` fresh twin environments vs. `10.0%` for both Observational OLS and Random Forest and `35.0%` for Greedy Benefit.
-- **V1 → V2 Coverage Gain:** On identical fresh environments, separating MITIGATE certification increased total validated coverage from `5.0%` (V1) to `59.0%` (V2: `5.0%` PREVENT + `54.0%` MITIGATE) with `0.0%` observed incorrect recommendations (`41.0%` safe abstention).
-- **Early-Budget Efficiency:** At discovery Step `4`, `ROOTZERO V2` achieves `95.0%` exact subset accuracy (`mean cost 4.80`) vs. `80.0%` for Random Selection (`cost 5.70`) and `66.0%` for Greedy Benefit (`cost 4.88`).
-- **Continuous Drift Recovery:** On `20` fresh held-out drift environments (`seeds 6000–6019`), CUSUM detected `95.0%` (`19/20`) of shifts with `0.0%` false alarms, `1.37`-step mean detection delay, and `90.0%` exact post-drift causal subset recovery (`80.0%` post-drift MITIGATE).
+| Page | Purpose & Implemented Capabilities |
+| :--- | :--- |
+| **1. Overview** | Displays hero positioning, 5-stage workflow (**Observe → Intervene → Discover → Validate → Adapt**), dynamic benchmark KPIs read strictly from CSV/JSON artifacts, V1 vs. V2 comparison, and quick navigation into `Causal Arena`. |
+| **2. Causal Arena** | Interactive Twin Pair workspace (`seed = 7` default): verifies bitwise baseline equality, executes autonomous active EIG discovery + locked validation on System A and B (including optional joint search toggle), offers isolated manual `do()` probing, and masks ground truth until post-hoc reveal. |
+| **3. Causal Investigation Lab** | Deep inspection of 16-subset horizontal posteriors vs. priors, marginal inclusions, restricted control-to-outcome evidence graphs, entropy progression, single-environment runner (`ordinary`, `twins`, `nonlinear`, `null_control`), and **Causal Memory** controls (`Enable Persistent Causal Memory`, `Persist Fresh Evidence to Store`, `Compare vs. Matched No-Memory Baseline`, and `Clear Knowledge Store`). |
+| **4. Intervention Studio** | Separates **Observed Probes**, **Predicted PAVA Dose-Response Curves** (Wilson/bootstrap uncertainty bounds + live untested `7%` verification button), **Locked 48-Replica Validation**, and the **Joint Multi-Control vs. Single-Control Comparison & Interaction Diagnostics** expander (`weighted_operational_cost`, calibration factor, interaction type, downstream pressure reductions). |
+| **5. Continuous Causal Drift Lab** | Executes unannounced live mid-run regime shifts (`_change_regime()` hidden from engine) using rolling standardized CUSUM monitoring, consistent power-posterior tempering, and post-shift recovery; also loads `results/drift_results.csv`. |
+| **6. Scientific Benchmark** | Read-only interactive explorer of Archived V1 (`results/v1/`) and Fresh Phase 2.5 (`results/`) suites, complete 100% outcome accounting audit (`issued` vs. `validated` vs. `forced` vs. `incorrect`), empirical `7%` undercoverage disclosures, budget curves, and honest baseline comparisons. |
+| **7. Evidence Ledger** | Complete machine-readable JSON audit trail covering priors/posteriors, reconciled multi-stage costs, chronological trials, separate post-investigation `7%` checks, **Causal Memory & Experiment Reuse Accounting** (retrieved/accepted/rejected records, age, similarity, trust, conflicts, SQLite inspector, benchmarked savings), and JSON download. |
 
 ---
 
-## 8. Technology Stack
+## 6. Stable (`v1.0-stable`) vs. Advanced (`v1.2-memory`) Comparison
 
-- **Core Inference & Numerical Computing:** Python 3.12, `numpy`, `scipy` (Gauss-Hermite quadrature, Clopper-Pearson Beta quantiles, chi-square lack-of-fit, Student-t)
-- **Simulation & Benchmarking:** Isolated `causal_arena` simulator, cluster bootstrap evaluator, pure-NumPy CART Random Forest baseline, SVG scientific plotter (`evaluation/plots.py`)
-- **Interactive Dashboard:** `streamlit`, `plotly`, `pandas`
-- **Automated Verification:** `pytest` (68 unit, statistical, benchmark, and `AppTest` UI integration tests)
-
----
-
-## 9. Repository Directory Structure
-
-```text
-ROOTZERO_STARTER/
-├── .streamlit/config.toml           # Dark navy/slate/teal Streamlit theme
-├── app.py                           # Streamlit 7-page Command Centre entry point
-├── demo.py                          # Quick seed-7 observationally identical twin demo
-├── requirements.txt                 # Core runtime & UI dependencies
-├── requirements-lock.txt            # Exact pinned environment package versions
-├── MASTER_SPEC.md                   # Frozen v5.0 engineering specification
-├── ARCHITECTURE.md                  # Mathematical formulation & module design
-├── BENCHMARKS.md                    # Complete synthetic benchmark & ablation report
-├── DEMO_GUIDE.md                    # Step-by-step live judge walkthrough
-├── LIMITATIONS.md                   # Scope boundaries & planned Phase 6+ research
-├── causal_arena/
-│   └── simulator.py                 # Isolated causal twin, nonlinear & drift simulator
-├── rootzero/
-│   ├── contracts.py                 # Public Environment/Observation/Trial contracts
-│   ├── bayes.py                     # 16-subset Bayes inference, GH-EIG & CUSUM drift
-│   ├── dose_response.py             # PAVA monotone curve, Wilson/bootstrap & mismatch
-│   ├── optimizer.py                 # Single-pass locked PREVENT/MITIGATE/ABSTAIN
-│   ├── ledger.py                    # Machine-readable JSON Evidence Ledger builder
-│   └── pipeline.py                  # End-to-end investigate -> optimize pipeline
-├── dashboard/
-│   ├── theme.py                     # Design tokens, KPI cards & status badges
-│   ├── data_loader.py               # Null-safe CSV/JSON loaders & complete accounting
-│   ├── state.py                     # Session state, config invalidation & truth guard
-│   ├── charts.py                    # Interactive Plotly scientific visualizations
-│   └── pages.py                     # Renderers for all 7 Streamlit pages
-├── evaluation/
-│   ├── baselines.py                 # OLS, pure-NumPy RF, random, greedy, exhaustive
-│   ├── metrics.py                   # Subset F1, oracle grid & cluster bootstrap CIs
-│   ├── benchmark.py                 # Quick / full / fresh benchmark runner
-│   ├── drift_benchmark.py           # 20-environment continuous causal drift runner
-│   └── plots.py                     # Deterministic SVG chart generator
-├── results/                         # Phase 2.5 fresh V1 vs V2 artifacts & charts
-│   ├── v1/                          # Frozen Phase 2 V1 benchmark archive & charts
-│   └── charts/                      # 6 generated SVG scientific charts
-├── docs/screenshots/                # Reserved local UI screenshot directory
-└── tests/                           # 68 automated unit, benchmark & AppTest checks
-```
+| Dimension | Stable Release (`master`, `v1.0-stable`) | Advanced Research (`advanced-research`, `v1.2-memory`) |
+| :--- | :--- | :--- |
+| **Control Action Contract** | Single-control `observe()` and `do(knob, level)` | Backward-compatible `do()` + simultaneous `do_joint({knob: dose})` |
+| **Dose-Response Modeling** | Single-control PAVA isotonic curves + bootstrap UQ | Retains PAVA single models + adds paired latency-space `JointResponseModel` & interaction calibration |
+| **Intervention Optimization** | Single-knob discrete search + 48-replica locked validation | Adds constrained 2-control optimization minimizing `weighted_operational_cost` (`enable_joint=False` by default) + single fallback |
+| **Cross-Episode Knowledge** | Cold-start uniform / symmetric observational prior per run | Adds local SQLite `CausalMemoryStore`, compatibility gating, conservative conjugate initialization (`enable_memory=False` by default), contradiction reversion & drift stale-marking |
+| **Automated Test Suite** | `68` passing tests | **`80` passing tests** (`68` stable + `6` Phase 8.1 joint + `6` Phase 8.2 memory tests) |
 
 ---
 
-## 10. Installation, Testing & Launch Commands
+## 7. Verified Synthetic Benchmark Results
 
-Run from the repository root (`Windows PowerShell` or `bash`):
+All three benchmark suites use disjoint seed allocations and are kept strictly separate below. Complete cluster-bootstrapped tables live in [`BENCHMARKS.md`](BENCHMARKS.md).
+
+### A. Stable Benchmark — `100` Synthetic Environments (`results/`, Phase 2.5 Held-Out)
+*(Seeds `1100–4109`; `80` twin-clustered units across `30` ordinary, `40` twins, `20` held-out nonlinear, `10` null control)*
+
+- **`98.0%`** leading causal subset accuracy (`ROOTZERO V2` active EIG vs. `58.0%` OLS, `45.0%` Random Forest, `69.0%` Greedy, `100.0%` Random Selection).
+- **`100.0%`** identification accuracy across all **`40` twin environments** (vs. `10.0%` OLS and Random Forest).
+- Validated recommendation coverage increased from **`5.0%`** (frozen V1 prevent-only: `5.0%` PREVENT, `95.0%` ABSTAIN) to **`59.0%`** (V2: **`5.0%` PREVENT + `54.0%` MITIGATE**, `41.0%` ABSTAIN, **`0.0%`** incorrect recommendations).
+- **`29.2 percentage points`** (`29.17 pp`) conditional mean absolute risk reduction among validated recommendations (`17.2 pp` unconditional across all 100 environments).
+- **Continuous Drift (`results/drift_results.csv`, 20 envs `6000–6019`):** `95.0%` shift detection, `0.0%` false alarms, `1.37`-step delay, `90.0%` post-drift exact subset recovery.
+
+### B. Phase 8.1 Joint Multi-Control Benchmark — `28` Multi-Cause Synthetic Environments (`results/advanced/joint_intervention/`)
+*(Fresh held-out multi-cause seeds `7100–7307`; `24` clusters across ordinary, paired multi-cause twins, and nonlinear regimes under matched `total_cost_budget = 25.0`)*
+
+- **Conditional risk reduction** (among validated recommendations) increased from **`28.1 pp`** (`single_frozen`) to **`52.3 pp`** (`joint_multi_control`).
+- **Unconditional risk reduction** (across all 28 environments) increased from **`22.1 pp`** (`single_frozen`) to **`39.2 pp`** (`joint_multi_control`).
+- **`0.0%`** observed incorrect recommendations across all 28 environments under both modes (`71.4%` joint recommendation share; `100.0%` coverage on multi-cause twin clusters vs. `62.5%` single).
+- **Honest Tradeoffs Disclosed:** Joint mode incurred higher mean weighted operational cost (`50.38` vs. `22.02`), higher mean experimental cost (`23.91` vs. `20.18`), slightly higher overall abstention (`25.0%` vs. `21.4%`), and **`0.0%`** certified joint `PREVENT` (`0/28` vs. `3.6%` / `1/28` for `single_frozen`).
+
+### C. Phase 8.2 Persistent Causal Memory Benchmark — `24` Synthetic Environments, Three Modes (`results/advanced/causal_memory/`)
+*(Fresh held-out seeds `8101–8504`, `21` clusters across repeated compatible, identical twins, changed mechanism, unseen, and drift scenarios; separate historical warmup `8021–8054`; `72` total evaluated runs)*
+
+- **`100.0%`** exact causal subset accuracy across all three evaluation modes (`no_memory`, `with_memory`, and `stale_or_incompatible_memory`).
+- **`0.0%`** incorrect recommendations observed across all **`72` evaluated runs** (`0/72`), including under `168` deliberately poisoned/incompatible records per episode in the `stale_or_incompatible_memory` suite (`24/24` conflicts detected and neutralized).
+- **`12.6%`** experimental cost savings across the **`6` repeated compatible environments** (`16.87` vs. `19.30` mean cost, saving `1.67` experiments per run).
+- **`3.1%`** overall experimental cost savings across all **`24` evaluation environments** (`21.10` vs. `21.78` mean cost; `17.88` vs. `18.46` mean fresh experiments).
+- **Retained Safety Guarantees & Disclosed Limitations:** Independent 48-replica locked validation was strictly retained (`max_prior_probability <= 0.76 < 0.90`); **two negative-transfer cases** occurred (`mem_rep_8102` and `mem_twin_8201_A`), where narrowed dose probes shifted `MITIGATE -> ABSTAIN` while keeping `100.0%` causal subset accuracy and `0` incorrect recommendations.
+
+---
+
+## 8. Installation, Testing & Reproduction (Python 3.12)
+
+Run from the repository root (`Windows PowerShell` shown):
 
 ```powershell
-# 1. Create and activate Python 3.12 virtual environment (if not already present)
+# 1. Create & activate Python 3.12 virtual environment
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# 2. Install dependencies
+# 2. Install pinned dependencies
 pip install -r requirements.txt
-# Or for exact pinned versions: pip install -r requirements-lock.txt
+# Or exact environment lockfile: pip install -r requirements-lock.txt
 
-# 3. Run all 68 automated tests (arena, Bayes, optimizer, benchmark, AppTest UI)
+# 3. Verify all 80 automated tests (zero failures)
 .\.venv\Scripts\python.exe -m pytest -v
 
-# 4. Run the developer twin smoke demo (seed 7)
+# 4. Run CLI seed-7 twin demonstration
 .\.venv\Scripts\python.exe demo.py
 
-# 5. Launch the interactive 7-page Command Centre
+# 5. Launch interactive 7-page Streamlit dashboard
 .\.venv\Scripts\streamlit.exe run app.py
 ```
 
@@ -195,29 +155,50 @@ pip install -r requirements.txt
 # Quick development sanity check (~15 environments)
 .\.venv\Scripts\python.exe -m evaluation.benchmark --mode quick --out-dir results_quick
 
-# Regenerate charts from existing benchmark CSVs
-.\.venv\Scripts\python.exe -c "from evaluation.plots import generate_all_charts; generate_all_charts('results')"
-
-# Re-run the full 100-environment fresh V1/V2 benchmark (~29 min on CPU; preserves archived results/v1/)
+# Stable 100-environment V1/V2 benchmark (~29 min CPU; writes to a separate verify dir)
 .\.venv\Scripts\python.exe -m evaluation.benchmark --mode fresh --out-dir results_fresh_verify
-.\.venv\Scripts\python.exe -m evaluation.drift_benchmark
+.\.venv\Scripts\python.exe -m evaluation.drift_benchmark --out-dir results_fresh_verify
+
+# Phase 8.1 focused multi-cause joint benchmark (~5 min CPU -> results/advanced/joint_intervention/)
+.\.venv\Scripts\python.exe -m evaluation.joint_benchmark
+
+# Phase 8.2 focused causal memory benchmark (~1 min CPU -> results/advanced/causal_memory/)
+.\.venv\Scripts\python.exe -m evaluation.causal_memory_benchmark
 ```
 
 ---
 
-## 11. Live Demonstration Overview
+## 9. Repository Layout
 
-See [`DEMO_GUIDE.md`](DEMO_GUIDE.md) for the exact 14-step judge walkthrough covering:
-1. Opening `Overview` and launching `Causal Arena` (`seed = 7`) to show bit-for-bit identical telemetry (`180 x 7`) and workload events.
-2. Executing autonomous active-EIG interventions on both twins without revealing ground truth, showing System A discovering `workers` and System B discovering `logging`.
-3. Revealing post-hoc ground truth, inspecting 16-subset horizontal posteriors and restricted causal evidence graphs in `Causal Investigation Lab`, verifying untested `7%` dose predictions in `Intervention Studio`, triggering an unannounced mechanism shift in `Continuous Causal Drift Lab`, auditing V1 vs. V2 outcomes in `Scientific Benchmark`, and exporting the full JSON `Evidence Ledger`.
+```text
+ROOTZERO_STARTER/
+├── app.py                                 # 7-page Streamlit Command Centre entry point
+├── demo.py                                # Seed-7 CLI observationally identical twin demo
+├── MASTER_SPEC.md                         # Frozen v5.0 engineering specification
+├── ARCHITECTURE.md                        # System math, contracts, joint & memory design
+├── BENCHMARKS.md                          # Complete stable, Phase 8.1 & Phase 8.2 reports
+├── DEMO_GUIDE.md                          # Verified <= 4m 45s live judge demonstration script
+├── LIMITATIONS.md                         # Synthetic scope, empirical gaps & roadmap
+├── causal_arena/simulator.py              # Isolated synthetic twin/nonlinear/drift arena
+├── rootzero/
+│   ├── contracts.py                       # Public Observation, Trial, JointTrial & costs
+│   ├── bayes.py                           # 16-subset Bayes, GH-EIG, CUSUM & conflict revert
+│   ├── dose_response.py                   # Single-control PAVA, Wilson/bootstrap & mismatch
+│   ├── joint_response.py                  # Phase 8.1 paired latency composition & interaction UQ
+│   ├── memory.py                          # Phase 8.2 SQLite knowledge store & reuse prior
+│   ├── optimizer.py                       # Single & joint Stage-1/Stage-2 locked validator
+│   ├── ledger.py                          # JSON Evidence Ledger + memory reuse accounting
+│   └── pipeline.py                        # End-to-end investigate -> optimize pipeline
+├── dashboard/                             # Theme tokens, state/isolation, Plotly charts & 7 pages
+├── evaluation/                            # Baselines, cluster bootstrap, joint & memory suites
+├── results/                               # Archived v1/, fresh Phase 2.5, & results/advanced/
+└── tests/                                 # 80 automated tests (pytest -v)
+```
 
 ---
 
-## 12. Scientific Limitations & Planned Research
+## 10. Key Disclosures & Limitations
 
-- **Synthetic Primary Evaluation:** All 100-environment and 20-drift-environment benchmarks use controlled synthetic causal generators (`ordinary`, `twins`, held-out `nonlinear`, `null_control`, `drift`), not production telemetry.
-- **Partial Structure & Conservative Validation:** Edges reflect restricted control-to-outcome intervention effects, not full internal DAG recovery; `PREVENT <= 15%` at `n = 48` requires `<= 2 / 48` (`4.17%`) observed failures.
-- **Random Baseline Final Metrics & 7% Undercoverage:** `Random Selection` exceeds `ROOTZERO V2` on final subset accuracy (`100.0%` vs. `98.0%`) and validated mitigation (`57.0%` vs. `54.0%`) at slightly higher cost (`18.65` vs. `18.06`), and empirical 95% bootstrap coverage at the untested `7%` dose is `85.6%` (`9.4 pp` below nominal).
-
-Full disclosures and the 6-item **Planned Advanced Research Roadmap** (joint multi-control optimization, persistent cross-session causal priors, live sandbox telemetry testing, adaptive replica allocation, nonlinear interaction inference, and expanded structural discovery) are documented in [`LIMITATIONS.md`](LIMITATIONS.md).
+- **Synthetic Evaluation Only:** All quantitative findings across all three benchmarks rely exclusively on synthetic generators (`ordinary`, `twins`, `nonlinear`, `null_control`, `drift`); real microservice validation remains future work.
+- **No Global Optimality or Impossibility Proof:** Recommended doses certify `smallest_validated_among_evaluated` on finite `n = 48` locked replicas; `0.0%` observed incorrect recommendations reflects conservative 95% confidence bounds, not a formal impossibility guarantee.
+- **Honest Tradeoffs & Empirical Bounds:** `Random Selection` exceeds `ROOTZERO V2` slightly on final 100-env subset accuracy (`100%` vs `98%`) at higher mean cost; untested `7%` bootstrap 95% intervals cover `85.6%` (`9.4 pp` undercoverage); Phase 8.1 increases operational cost on multi-cause mitigation; Phase 8.2 showed two negative-transfer abstentions. Full analysis lives in [`LIMITATIONS.md`](LIMITATIONS.md).
