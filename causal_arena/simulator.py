@@ -1,7 +1,18 @@
 """Synthetic cloud mechanisms. Imported only by evaluator / UI adapter."""
+from collections.abc import Mapping
 from dataclasses import dataclass
 import numpy as np
-from rootzero.contracts import KNOBS, COSTS, COLUMNS, MAX_DOSE, Observation, Trial
+from rootzero.contracts import (
+    COSTS,
+    COLUMNS,
+    KNOBS,
+    MAX_DOSE,
+    JointTrial,
+    Observation,
+    Trial,
+    joint_experiment_cost,
+    validate_joint_doses,
+)
 
 @dataclass(frozen=True)
 class Truth:
@@ -66,6 +77,17 @@ class Sandbox:
         b = np.stack([self._episode(s,dose)[:,1:] for s in seeds]).mean(axis=1)
         return Trial(knob,float(level),COSTS[idx],a[:,-1],b[:,-1],a,b)
 
+    def do_joint(self, doses: Mapping[str, float]) -> JointTrial:
+        clean = validate_joint_doses(doses)
+        dose = np.zeros(4, dtype=float)
+        for k, v in clean.items():
+            dose[KNOBS.index(k)] = float(v)
+        seeds = self._rng.integers(0, 2**32 - 1, size=self._replicas)
+        a = np.stack([self._episode(s)[:, 1:] for s in seeds]).mean(axis=1)
+        b = np.stack([self._episode(s, dose)[:, 1:] for s in seeds]).mean(axis=1)
+        cost = joint_experiment_cost(clean)
+        return JointTrial(dict(clean), cost, a[:, -1], b[:, -1], a, b)
+
     def _change_regime(self):
         """Evaluator-only fault change, never called by intelligence engine."""
         if self._family != 'drift': raise ValueError('not a drift family')
@@ -75,12 +97,14 @@ class Sandbox:
 
 class PublicAdapter:
     """Minimal forwarding surface, not a security sandbox against malicious Python."""
-    __slots__ = ('__observe','__do')
+    __slots__ = ('__observe','__do','__do_joint')
     def __init__(self, sandbox):
         self.__observe = sandbox.observe
         self.__do = sandbox.do
+        self.__do_joint = sandbox.do_joint
     def observe(self): return self.__observe()
     def do(self, knob, level): return self.__do(knob,level)
+    def do_joint(self, doses: Mapping[str, float]) -> JointTrial: return self.__do_joint(doses)
 
 def make_environment(seed, family='ordinary', *, active=None, replicas=24):
     if family not in ('ordinary','twins','nonlinear','drift'): raise ValueError('unknown family')

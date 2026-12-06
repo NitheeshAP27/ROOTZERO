@@ -22,6 +22,7 @@ def run_investigation(
     require_supported_discovery: bool = False,
     final_validation_batches: int = 2,
     allow_abstention: bool = True,
+    enable_joint: bool = False,
     seed: int = 0,
 ) -> dict:
     """Run causal discovery + dose-response + locked PREVENT/MITIGATE/ABSTAIN optimization.
@@ -47,6 +48,7 @@ def run_investigation(
         require_supported_discovery=require_supported_discovery,
         final_validation_batches=final_validation_batches,
         allow_abstention=allow_abstention,
+        enable_joint=enable_joint,
         seed=seed,
     )
     optimization = optimizer.optimize(
@@ -64,5 +66,5 @@ def run_investigation(
         discovery_budget=discovery_budget,
         max_experiments=max_experiments,
         posterior_threshold=posterior_threshold,
-        metadata={"policy": policy, "seed": int(seed)},
+        metadata={"policy": policy, "enable_joint": bool(enable_joint), "seed": int(seed)},
     )

@@ -53,12 +53,19 @@ def build_evidence_ledger(
     # Collect all tested intervention magnitudes across all stages per knob
     tested_magnitudes_all: dict[str, list[float]] = {k: [] for k in KNOBS}
     for ev in timeline:
-        k = ev.get("knob")
-        d = ev.get("dose")
-        if k in tested_magnitudes_all and d is not None:
-            val = float(d)
-            if not any(abs(val - x) <= 1e-9 for x in tested_magnitudes_all[k]):
-                tested_magnitudes_all[k].append(val)
+        if isinstance(ev.get("doses"), dict):
+            for k, d in ev["doses"].items():
+                if k in tested_magnitudes_all and d is not None:
+                    val = float(d)
+                    if not any(abs(val - x) <= 1e-9 for x in tested_magnitudes_all[k]):
+                        tested_magnitudes_all[k].append(val)
+        else:
+            k = ev.get("knob")
+            d = ev.get("dose")
+            if k in tested_magnitudes_all and d is not None:
+                val = float(d)
+                if not any(abs(val - x) <= 1e-9 for x in tested_magnitudes_all[k]):
+                    tested_magnitudes_all[k].append(val)
     for k in tested_magnitudes_all:
         tested_magnitudes_all[k].sort()
 
@@ -138,6 +145,7 @@ def build_evidence_ledger(
             "locked_candidate": optimization_result.get("locked_candidate"),
             "independent_validation": val_records,
             "recommended_intervention": rec,
+            "joint_optimization": optimization_result.get("joint_optimization"),
             "abstained": bool(optimization_result.get("abstained", True)),
             "abstention_reasons": optimization_result.get("abstention_reasons", []),
         },

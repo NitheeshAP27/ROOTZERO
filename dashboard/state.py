@@ -21,6 +21,7 @@ def make_arena_config_key(
     total_cost_budget: float,
     target_risk: float,
     enable_mitigation: bool,
+    enable_joint: bool = False,
 ) -> tuple:
     return (
         int(seed),
@@ -29,6 +30,7 @@ def make_arena_config_key(
         round(float(total_cost_budget), 4),
         round(float(target_risk), 4),
         bool(enable_mitigation),
+        bool(enable_joint),
     )
 
 
@@ -41,6 +43,7 @@ def init_session_defaults() -> None:
         "arena_total_budget": 25.0,
         "arena_target_risk": 0.15,
         "arena_enable_mitigation": True,
+        "arena_enable_joint": True,
         "arena_pair_key": None,
         "arena_config_key": None,
         "arena_stale_notice": None,
@@ -142,12 +145,13 @@ def run_autonomous_arena_investigation(
     total_cost_budget: float,
     target_risk: float,
     enable_mitigation: bool,
+    enable_joint: bool = True,
     force_rerun: bool = False,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> bool:
     """Run fresh autonomous ROOTZERO investigations on both twins (never seeing truth)."""
     cur_cfg = make_arena_config_key(
-        seed, max_experiments, discovery_budget, total_cost_budget, target_risk, enable_mitigation
+        seed, max_experiments, discovery_budget, total_cost_budget, target_risk, enable_mitigation, enable_joint
     )
     if (
         not force_rerun
@@ -183,6 +187,7 @@ def run_autonomous_arena_investigation(
             total_cost_budget=float(total_cost_budget),
             target_risk=float(target_risk),
             enable_mitigation=bool(enable_mitigation),
+            enable_joint=bool(enable_joint),
             seed=42,
         )
         if progress_cb:
@@ -194,6 +199,7 @@ def run_autonomous_arena_investigation(
             total_cost_budget=float(total_cost_budget),
             target_risk=float(target_risk),
             enable_mitigation=bool(enable_mitigation),
+            enable_joint=bool(enable_joint),
             seed=42,
         )
         ledger_a.setdefault("post_investigation_verification", [])
@@ -238,10 +244,11 @@ def run_single_lab_environment(
     total_cost_budget: float = 25.0,
     target_risk: float = 0.15,
     enable_mitigation: bool = True,
+    enable_joint: bool = True,
     force_rerun: bool = False,
 ) -> dict | None:
     """Run ROOTZERO on an arbitrary environment family for Investigation Lab / Studio exploration."""
-    cfg_key = (int(seed), str(family), int(max_experiments), round(float(discovery_budget), 4), round(float(total_cost_budget), 4))
+    cfg_key = (int(seed), str(family), int(max_experiments), round(float(discovery_budget), 4), round(float(total_cost_budget), 4), bool(enable_joint))
     if (
         not force_rerun
         and st.session_state.get("lab_single_ledger") is not None
@@ -262,6 +269,7 @@ def run_single_lab_environment(
             total_cost_budget=float(total_cost_budget),
             target_risk=float(target_risk),
             enable_mitigation=bool(enable_mitigation),
+            enable_joint=bool(enable_joint),
             seed=42,
         )
         ledger.setdefault("post_investigation_verification", [])

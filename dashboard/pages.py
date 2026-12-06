@@ -45,6 +45,20 @@ from dashboard.theme import decision_badge_html, render_kpi_card
 from rootzero.contracts import KNOBS, MAX_DOSE
 
 
+def _format_dose_map(doses: dict | None) -> str:
+    if not doses:
+        return "None"
+    return " + ".join(f"{k} @ {float(v):.0%}" for k, v in doses.items())
+
+
+def _format_rec_action(rec: dict | None) -> str:
+    if not rec:
+        return "None (Abstained)"
+    if rec.get("doses"):
+        return _format_dose_map(rec["doses"])
+    return f"{rec['knob']} @ {rec['dose_percent']:.0f}%"
+
+
 def _get_available_ledgers() -> dict[str, dict]:
     out = {}
     ledgers = st.session_state.get("arena_ledgers")
@@ -245,6 +259,7 @@ def render_causal_arena() -> None:
         tot_bud = st.slider("Total Cost Budget", 10.0, 40.0, float(st.session_state["arena_total_budget"]), 1.0)
         target_risk = st.number_input("Prevention Target Risk", min_value=0.05, max_value=0.40, value=float(st.session_state["arena_target_risk"]), step=0.01, format="%.2f")
         enable_mit = st.checkbox("Enable MITIGATE (>=10 pp paired reduction)", value=bool(st.session_state["arena_enable_mitigation"]))
+        enable_joint = st.checkbox("Enable Joint Multi-Control Search (Pairwise)", value=bool(st.session_state.get("arena_enable_joint", True)))
 
         st.session_state["arena_seed"] = int(seed)
         st.session_state["arena_max_experiments"] = int(max_exp)
@@ -252,8 +267,9 @@ def render_causal_arena() -> None:
         st.session_state["arena_total_budget"] = float(tot_bud)
         st.session_state["arena_target_risk"] = float(target_risk)
         st.session_state["arena_enable_mitigation"] = bool(enable_mit)
+        st.session_state["arena_enable_joint"] = bool(enable_joint)
 
-    cur_cfg = make_arena_config_key(int(seed), int(max_exp), float(disc_bud), float(tot_bud), float(target_risk), bool(enable_mit))
+    cur_cfg = make_arena_config_key(int(seed), int(max_exp), float(disc_bud), float(tot_bud), float(target_risk), bool(enable_mit), bool(enable_joint))
     ensure_twin_pair(int(seed))
     invalidate_incompatible_arena_state(cur_cfg)
 
@@ -315,6 +331,7 @@ def render_causal_arena() -> None:
                 total_cost_budget=float(tot_bud),
                 target_risk=float(target_risk),
                 enable_mitigation=bool(enable_mit),
+                enable_joint=bool(enable_joint),
                 progress_cb=_progress,
             )
             status_box.update(
@@ -362,14 +379,16 @@ def render_causal_arena() -> None:
                     unsafe_allow_html=True,
                 )
                 if rec:
+                    rec_mode_lbl = "JOINT" if rec.get("mode") == "joint" else "SINGLE"
+                    op_cost_txt = f" | Op cost `{rec['weighted_operational_cost']:.1f}`" if "weighted_operational_cost" in rec else ""
                     if cat == "PREVENT":
                         st.success(
-                            f"PREVENT Certified: `{rec['knob']}` at `{rec['dose_percent']:.0f}%` | "
+                            f"PREVENT Certified ({rec_mode_lbl}): `{_format_rec_action(rec)}`{op_cost_txt} | "
                             f"Validated risk `{rec['validated_failure_rate']:.1%}` (exact 95% UB `{rec['validated_exact_binomial_upper_95']:.1%}` <= `{target_r:.0%}`, `n={rec['final_validation_n']}`)."
                         )
                     else:
                         st.warning(
-                            f"MITIGATE Certified: `{rec['knob']}` at `{rec['dose_percent']:.0f}%` | "
+                            f"MITIGATE Certified ({rec_mode_lbl}): `{_format_rec_action(rec)}`{op_cost_txt} | "
                             f"Paired reduction `{rec['validated_risk_reduction']*100:.1f} pp` (95% LCB `{rec['validated_risk_reduction_lcb_95']*100:.1f} pp`). "
                             f"Remaining failure risk: `{rec['remaining_failure_risk']:.1%}` (`n={rec['final_validation_n']}`)."
                         )
@@ -457,12 +476,13 @@ def render_investigation_lab() -> None:
         st.error(st.session_state["lab_last_error"])
 
     with st.expander("Run Single-Environment Investigation (Ordinary / Twins / Nonlinear / Null Control)", expanded=False):
-        sc1, sc2, sc3, sc4 = st.columns([1.2, 1, 1, 1.2])
+        sc1, sc2, sc3, sc4, sc5 = st.columns([1.1, 0.9, 1.0, 0.9, 1.1])
         s_fam = sc1.selectbox("Generator Family", ["ordinary", "twins", "nonlinear", "null_control"])
         s_seed = sc2.number_input("Seed", min_value=0, max_value=99999, value=19, step=1)
         s_bud = sc3.slider("Total Budget", 10.0, 35.0, 25.0, 1.0, key="lab_bud")
-        if sc4.button("Run Lab Investigation", type="primary", width="stretch"):
-            run_single_lab_environment(int(s_seed), s_fam, total_cost_budget=float(s_bud), force_rerun=True)
+        s_joint = sc4.checkbox("Joint Search", value=True, key="lab_joint")
+        if sc5.button("Run Lab Investigation", type="primary", width="stretch"):
+            run_single_lab_environment(int(s_seed), s_fam, total_cost_budget=float(s_bud), enable_joint=bool(s_joint), force_rerun=True)
             st.rerun()
 
     source, ledger = _select_active_ledger("lab")
@@ -561,20 +581,24 @@ def render_intervention_studio() -> None:
     cat = opt.get("decision_category", "ABSTAIN")
     rec = opt.get("recommended_intervention")
     val_records = opt.get("independent_validation", [])
+    rec_mode = rec.get("mode", "single").upper() if rec else ""
+    mode_badge = f" {decision_badge_html(rec_mode)}" if rec_mode else ""
 
-    st.markdown(f"### Decision Outcome {decision_badge_html(cat)}", unsafe_allow_html=True)
+    st.markdown(f"### Decision Outcome {decision_badge_html(cat)}{mode_badge}", unsafe_allow_html=True)
     if cat == "PREVENT" and rec:
+        op_txt = f", weighted operational cost `{rec['weighted_operational_cost']:.1f}`" if "weighted_operational_cost" in rec else ""
         st.success(
-            f"**PREVENT Certified**: Recommend `{rec['knob']}` at `{rec['dose_percent']:.0f}%` "
+            f"**PREVENT Certified ({rec_mode})**: Recommend `{_format_rec_action(rec)}` "
             f"— independently validated failure risk is `{rec['validated_failure_rate']:.1%}` "
             f"(one-sided 95% exact binomial UB `{rec['validated_exact_binomial_upper_95']:.1%}` <= `{eff['target_risk']:.0%}`, "
-            f"`n={rec['final_validation_n']}` replicas). Claim: `{rec['optimality_claim']}` (not a global optimum proof)."
+            f"`n={rec['final_validation_n']}` replicas{op_txt}). Claim: `{rec['optimality_claim']}` (not a global optimum proof)."
         )
     elif cat == "MITIGATE" and rec:
+        op_txt = f", weighted operational cost `{rec['weighted_operational_cost']:.1f}`" if "weighted_operational_cost" in rec else ""
         st.warning(
-            f"**MITIGATE Certified (Partial Relief Only — Prevention Target <= {eff['target_risk']:.0%} Not Met)**: "
-            f"Recommend `{rec['knob']}` at `{rec['dose_percent']:.0f}%` — validated paired absolute risk reduction "
-            f"`{rec['validated_risk_reduction']*100:.1f} pp` (95% LCB `{rec['validated_risk_reduction_lcb_95']*100:.1f} pp` >= `{eff['min_mitigation_reduction']*100:.0f} pp`). "
+            f"**MITIGATE Certified ({rec_mode} — Partial Relief Only; Prevention <= {eff['target_risk']:.0%} Not Met)**: "
+            f"Recommend `{_format_rec_action(rec)}` — validated paired absolute risk reduction "
+            f"`{rec['validated_risk_reduction']*100:.1f} pp` (95% LCB `{rec['validated_risk_reduction_lcb_95']*100:.1f} pp` >= `{eff['min_mitigation_reduction']*100:.0f} pp`{op_txt}). "
             f"**Remaining failure risk**: `{rec['remaining_failure_risk']:.1%}` (95% exact UB `{rec['remaining_failure_risk_upper_95']:.1%}`, `n={rec['final_validation_n']}`)."
         )
     else:
@@ -583,6 +607,83 @@ def render_intervention_studio() -> None:
             "**ABSTAIN**: Safety and efficacy certification requirements were not met.\n\n"
             + ("\n".join(f"- {r}" for r in reasons_hr) if reasons_hr else "- No permitted control passed locked validation.")
         )
+
+    # Joint vs Single Multi-Control Comparison Panel
+    joint_opt = opt.get("joint_optimization")
+    if joint_opt and joint_opt.get("enabled"):
+        with st.expander("Joint Multi-Control vs. Single-Control Comparison & Interaction Diagnostics", expanded=True):
+            s_cand = joint_opt.get("single_candidate_summary")
+            j_cand = joint_opt.get("joint_candidate_summary")
+            comp_rows = []
+            if s_cand:
+                comp_rows.append({
+                    "Candidate Mode": "Best Single-Control (Pre-Lock)",
+                    "Controls & Magnitudes": _format_dose_map(s_cand["doses"]),
+                    "Intended Category": s_cand["intended_category"],
+                    "Weighted Op. Cost": round(s_cand["weighted_operational_cost"], 2),
+                    "Pred. Risk (95% UB)": f"{s_cand['predicted_failure_rate']:.1%} (UB {s_cand['predicted_failure_rate_upper_95']:.1%})",
+                    "Pred. Reduction (95% LCB)": f"{s_cand['predicted_risk_reduction']*100:.1f} pp (LCB {s_cand['predicted_risk_reduction_lower_95']*100:.1f} pp)",
+                    "Effect Basis": s_cand.get("effect_basis", "single_control_pava"),
+                })
+            if j_cand:
+                comp_rows.append({
+                    "Candidate Mode": "Best Joint 2-Control (Pre-Lock)",
+                    "Controls & Magnitudes": _format_dose_map(j_cand["doses"]),
+                    "Intended Category": j_cand["intended_category"],
+                    "Weighted Op. Cost": round(j_cand["weighted_operational_cost"], 2),
+                    "Pred. Risk (95% UB)": f"{j_cand['predicted_failure_rate']:.1%} (UB {j_cand['predicted_failure_rate_upper_95']:.1%})",
+                    "Pred. Reduction (95% LCB)": f"{j_cand['predicted_risk_reduction']*100:.1f} pp (LCB {j_cand['predicted_risk_reduction_lower_95']*100:.1f} pp)",
+                    "Effect Basis": j_cand.get("effect_basis", "additive_latency_decomposition_unverified"),
+                })
+            if val_records:
+                lv = val_records[-1]
+                comp_rows.append({
+                    "Candidate Mode": f"Locked Validation ({lv.get('mode', 'single').upper()})",
+                    "Controls & Magnitudes": _format_dose_map(lv.get("doses")) if lv.get("doses") else f"{lv['knob']} @ {lv['dose_percent']:.0f}%",
+                    "Intended Category": lv["intended_category"],
+                    "Weighted Op. Cost": round(lv["weighted_operational_cost"], 2) if "weighted_operational_cost" in lv else None,
+                    "Pred. Risk (95% UB)": f"{lv['observed_failure_rate']:.1%} (Exact UB {lv['exact_binomial_upper_95']:.1%})",
+                    "Pred. Reduction (95% LCB)": f"{lv['paired_risk_reduction']*100:.1f} pp (LCB {lv['paired_risk_reduction_lcb_95']*100:.1f} pp)",
+                    "Effect Basis": "Locked 48-replica independent verification" if lv.get("passed_locked_validation") else "Failed locked validation",
+                })
+            if comp_rows:
+                st.dataframe(pd.DataFrame(comp_rows), width="stretch", hide_index=True)
+            else:
+                st.caption(f"Joint search status: `{joint_opt.get('status')}` ({joint_opt.get('reason', 'single candidate only')}).")
+
+            j_models = joint_opt.get("joint_models", {})
+            if j_models:
+                for p_key, jm in j_models.items():
+                    st.markdown(
+                        f"- **Pair `{p_key}`**: Interaction status `{jm['interaction_type']}` | "
+                        f"Calibration factor `{jm['calibration_factor']:.3f}` | "
+                        f"Disagreement detected: `{jm['interaction_detected']}`"
+                    )
+                    cal_probes = jm.get("observed_calibration_probes", [])
+                    if cal_probes:
+                        cp = cal_probes[-1]
+                        st.caption(
+                            f"  Pre-lock calibration probe (`{_format_dose_map(cp['doses'])}`, n={cp['n']}, cost={cp['cost']:.2f}): "
+                            f"Observed benefit `{cp['observed_mean_benefit_ms']:+.1f} ms` vs Additive pred `{cp['predicted_mean_benefit_ms']:+.1f} ms` "
+                            f"(z=`{cp['interaction_z']:+.2f}`) | Observed risk `{cp['observed_failure_rate']:.1%}` vs Pred `{cp['predicted_failure_rate']:.1%}`."
+                        )
+
+            # Combined downstream pressure effects if joint validation or joint candidate exists
+            ds_joint = (rec.get("downstream_effects") if rec and rec.get("mode") == "joint" else None) or (
+                j_cand.get("downstream_effects") if j_cand else None
+            )
+            if ds_joint:
+                ds_rows = [
+                    {
+                        "Downstream Metric": m_name,
+                        "Predicted Reduction": round(float(vals.get("predicted_reduction", 0.0)), 3),
+                        "Observed Reduction (Validated)": round(float(vals["mean_reduction"]), 3) if "mean_reduction" in vals else None,
+                    }
+                    for m_name, vals in ds_joint.items()
+                ]
+                st.dataframe(pd.DataFrame(ds_rows), width="stretch", hide_index=True)
+
+            st.caption(f"**Search Limitations:** {joint_opt.get('search_limitation', 'Restricted 2-control discrete search.')}")
 
     # Clear statistical explanation of why promising probes can still fail certification
     with st.expander("Statistical Certification Rules: Why Promising Probes Can Fail Validation or Trigger ABSTAIN", expanded=(cat == "ABSTAIN" or len(val_records) > 0)):
@@ -973,7 +1074,7 @@ def render_evidence_ledger() -> None:
         val_f = int(eff.get("final_validation_failures", 0))
         st.caption(f"Locked Validation: `n={val_n}`, `failures={val_f}`")
     with k2:
-        rec_lbl = f"{rec['knob']} @ {rec['dose_percent']:.0f}%" if rec else "None (Abstained)"
+        rec_lbl = _format_rec_action(rec)
         sub_txt = reasons_hr[0] if reasons_hr else "Certified via locked independent validation."
         render_kpi_card("Recommendation Summary", rec_lbl, sub_txt, "teal" if rec else "slate")
     with k3:

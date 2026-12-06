@@ -174,5 +174,7 @@ def decision_badge_html(category: str) -> str:
         "FORCED": "rz-badge-red",
         "SUPPORTED": "rz-badge-teal",
         "UNCERTAIN": "rz-badge-amber",
+        "JOINT": "rz-badge-blue",
+        "SINGLE": "rz-badge-slate",
     }.get(cat, "rz-badge-slate")
     return f'<span class="rz-badge {cls}">{html.escape(cat)}</span>'
