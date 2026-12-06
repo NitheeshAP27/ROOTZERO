@@ -631,6 +631,16 @@ class MinimumInterventionOptimizer:
         decision_category = "ABSTAIN"
         eval_history: list[str] = []
         best_fallback = None
+        mem_info = discovery_result.get("memory_reuse") or {}
+        mem_active_no_conflict = bool(
+            mem_info.get("enabled")
+            and mem_info.get("prior_applied")
+            and not mem_info.get("prior_reverted_on_conflict")
+            and not mem_info.get("conflicts_detected")
+        )
+        dose_hints_map = dict(mem_info.get("dose_hints", {})) if mem_active_no_conflict else {}
+        confirmed_knobs = set(mem_info.get("fresh_confirmed_knobs", []))
+        dose_hints_applied: list[dict] = []
 
         for knob_idx, knob in enumerate(candidates):
             cost_k = COSTS[KNOBS.index(knob)]
@@ -647,11 +657,34 @@ class MinimumInterventionOptimizer:
             probe_trials: list[Trial] = []
             reused_doses: list[float] = []
 
+            planned_probes = list(self.probe_doses)
+            hint = dose_hints_map.get(knob)
+            if (
+                hint is not None
+                and hint.get("is_validated")
+                and knob in confirmed_knobs
+                and float(hint.get("dose", 0.0)) > 0.10 + 1e-9
+                and float(hint.get("dose", 0.0)) <= min(self.dose_bounds[1], MAX_DOSE) + 1e-9
+            ):
+                d_h = round(float(hint["dose"]), 2)
+                narrowed = sorted({0.0, d_h, 0.20})
+                narrowed = [d for d in narrowed if self.dose_bounds[0] - 1e-9 <= d <= min(self.dose_bounds[1], MAX_DOSE) + 1e-9]
+                if len(narrowed) >= 2 and len(narrowed) < len(planned_probes):
+                    planned_probes = narrowed
+                    dose_hints_applied.append({
+                        "knob": knob,
+                        "evidence_id": hint.get("evidence_id"),
+                        "hint_dose": d_h,
+                        "validation_status": hint.get("validation_status"),
+                        "planned_probes": planned_probes,
+                        "default_probes": list(self.probe_doses),
+                    })
+
             val_reserve = min(self.final_validation_batches * cost_k, max(cost_k, budget_state["remaining"] * 0.5))
-            if budget_state["remaining"] + 1e-10 >= (len(self.probe_doses) - len(existing_by_dose)) * cost_k + self.final_validation_batches * cost_k:
+            if budget_state["remaining"] + 1e-10 >= (len(planned_probes) - len(existing_by_dose)) * cost_k + self.final_validation_batches * cost_k:
                 val_reserve = self.final_validation_batches * cost_k
 
-            for d in self.probe_doses:
+            for d in planned_probes:
                 key = round(float(d), 6)
                 if key in existing_by_dose:
                     probe_trials.extend(existing_by_dose[key])
@@ -659,6 +692,20 @@ class MinimumInterventionOptimizer:
                     continue
                 if budget_state["remaining"] - val_reserve + 1e-10 >= cost_k:
                     self._run_probe(env, knob, d, "probe", budget_state, probe_trials, timeline, step_counter)
+
+            # Verify fresh probes didn't contradict narrowed dose hint; backfill standard probes if needed
+            if hint is not None and len(planned_probes) < len(self.probe_doses) and probe_trials:
+                d_h = round(float(hint["dose"]), 2)
+                match_trials = [t for t in probe_trials if abs(float(t.level) - d_h) <= 1e-4]
+                if match_trials:
+                    obs_fail = float(np.mean(match_trials[0].treated_failures))
+                    hist_fail = float(hint.get("observed_failure_rate", 1.0))
+                    if abs(obs_fail - hist_fail) > 0.25:
+                        for d_back in self.probe_doses:
+                            if any(abs(float(t.level) - d_back) <= 1e-4 for t in probe_trials):
+                                continue
+                            if budget_state["remaining"] - val_reserve + 1e-10 >= cost_k:
+                                self._run_probe(env, knob, d_back, "probe_backfill", budget_state, probe_trials, timeline, step_counter)
 
             if not probe_trials:
                 abstention_reasons.append(f"insufficient_budget_for_probes_{knob}")
@@ -930,6 +977,7 @@ class MinimumInterventionOptimizer:
             "dose_response_cost": float(budget_state["dose_response_cost"]),
             "dose_response_batches": int(budget_state["dose_response_batches"]),
             "dose_response_replicas": int(budget_state["dose_response_replicas"]),
+            "dose_hints_applied": dose_hints_applied,
             "validation_cost": float(budget_state["validation_cost"]),
             "validation_batches": int(budget_state["validation_batches"]),
             "validation_replicas": int(budget_state["validation_replicas"]),
@@ -1457,6 +1505,7 @@ class MinimumInterventionOptimizer:
             "dose_response_cost": float(budget_state["dose_response_cost"]),
             "dose_response_batches": int(budget_state["dose_response_batches"]),
             "dose_response_replicas": int(budget_state["dose_response_replicas"]),
+            "dose_hints_applied": [],
             "validation_cost": float(budget_state["validation_cost"]),
             "validation_batches": int(budget_state["validation_batches"]),
             "validation_replicas": int(budget_state["validation_replicas"]),

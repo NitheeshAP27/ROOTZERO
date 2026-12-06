@@ -137,6 +137,12 @@ def build_evidence_ledger(
             "replicas": disc_replicas,
             "steps": disc_steps,
         },
+        "memory_reuse": _assemble_memory_accounting(
+            discovery_result=discovery_result,
+            optimization_result=optimization_result,
+            total_batches=total_batches,
+            total_cost=total_cost,
+        ),
         "dose_response": optimization_result.get("dose_response", {}),
         "tested_magnitudes": tested_magnitudes_all,
         "optimization": {
@@ -167,6 +173,38 @@ def build_evidence_ledger(
         },
         "timeline": timeline,
     }
+
+
+def _assemble_memory_accounting(
+    *,
+    discovery_result: dict,
+    optimization_result: dict,
+    total_batches: int,
+    total_cost: float,
+) -> dict:
+    """Assemble auditable persistent causal memory reuse accounting (zero fabricated savings)."""
+    mem = dict(discovery_result.get("memory_reuse") or {})
+    mem.setdefault("enabled", False)
+    mem.setdefault("prior_applied", False)
+    mem.setdefault("prior_reverted_on_conflict", False)
+    mem.setdefault("retrieved_count", 0)
+    mem.setdefault("accepted_count", 0)
+    mem.setdefault("rejected_count", 0)
+    mem.setdefault("rejected_reasons", {})
+    mem.setdefault("accepted_evidence_ids", [])
+    mem.setdefault("accepted_records_summary", [])
+    mem.setdefault("rejected_records_summary", [])
+    mem.setdefault("conflicts_detected", [])
+    mem.setdefault("fresh_confirmed_knobs", [])
+    mem["dose_hints_applied"] = list(optimization_result.get("dose_hints_applied", []))
+    mem["fresh_experiments_executed"] = int(total_batches)
+    mem["fresh_discovery_experiments"] = int(discovery_result.get("experiment_count", 0))
+    mem["actual_experimental_cost"] = round(float(total_cost), 6)
+    mem["matched_baseline_comparison"] = None
+    mem["savings_note"] = (
+        "Experiment and cost savings are reported only when compared against a matched no-memory run; never fabricated."
+    )
+    return mem
 
 
 def save_ledger(ledger: dict, path: str | Path) -> Path:

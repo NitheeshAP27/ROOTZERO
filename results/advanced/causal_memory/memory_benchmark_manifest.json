@@ -1,0 +1,47 @@
+{
+  "benchmark_name": "phase_8_2_causal_memory_reuse",
+  "total_runtime_sec": 59.93,
+  "n_eval_envs": 24,
+  "n_clusters": 21,
+  "historical_warmup_seed_range": "8021..8054 (+ distinct historical Twin A replicas)",
+  "evaluation_seed_range": "8101..8504 (disjoint from dev and Phase 1-8.1 seeds 1000..7307)",
+  "budgets": {
+    "discovery_budget": 12.0,
+    "total_cost_budget": 25.0
+  },
+  "good_store_records": 289,
+  "good_store_marked_stale_or_context": 161,
+  "poison_store_records": 168,
+  "poison_store_marked_stale_or_context": 96,
+  "negative_transfer_cases_count": 2,
+  "negative_transfer_cases": [
+    {
+      "mode": "with_memory",
+      "env_id": "mem_rep_8102",
+      "family": "repeated_compatible",
+      "baseline_acc": 1,
+      "mode_acc": 1,
+      "baseline_cov": 1,
+      "mode_cov": 0,
+      "baseline_incorr": 0,
+      "mode_incorr": 0,
+      "experiments_saved": 1,
+      "cost_saved": 1.4,
+      "conflicts_detected": 0
+    },
+    {
+      "mode": "with_memory",
+      "env_id": "mem_twin_8201_A",
+      "family": "twins",
+      "baseline_acc": 1,
+      "mode_acc": 1,
+      "baseline_cov": 1,
+      "mode_cov": 0,
+      "baseline_incorr": 0,
+      "mode_incorr": 0,
+      "experiments_saved": 1,
+      "cost_saved": 1.1,
+      "conflicts_detected": 0
+    }
+  ]
+}

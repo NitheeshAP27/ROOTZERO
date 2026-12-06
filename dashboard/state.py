@@ -5,12 +5,14 @@ matching MASTER_SPEC.md. Ground truth is never passed to the intelligence engine
 and is only read by the UI after investigation to display post-hoc evaluation.
 """
 from typing import Callable
+import time
 import numpy as np
 import streamlit as st
 
 from causal_arena.simulator import make_environment, make_twin_pair
 from rootzero.bayes import BayesianInvestigator
 from rootzero.contracts import COSTS, KNOBS, MAX_DOSE
+from rootzero.memory import DEFAULT_MEMORY_DB_PATH, CausalMemoryStore
 from rootzero.pipeline import run_investigation
 
 
@@ -67,6 +69,11 @@ def init_session_defaults() -> None:
         "drift_live_result": None,
         "drift_config_key": None,
         "drift_last_error": None,
+        "memory_enabled": False,
+        "memory_store_to_db": True,
+        "memory_db_path": str(DEFAULT_MEMORY_DB_PATH),
+        "memory_last_notice": None,
+        "lab_nomem_comparison": None,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -245,10 +252,20 @@ def run_single_lab_environment(
     target_risk: float = 0.15,
     enable_mitigation: bool = True,
     enable_joint: bool = True,
+    enable_memory: bool = False,
+    store_results_to_memory: bool = True,
     force_rerun: bool = False,
 ) -> dict | None:
     """Run ROOTZERO on an arbitrary environment family for Investigation Lab / Studio exploration."""
-    cfg_key = (int(seed), str(family), int(max_experiments), round(float(discovery_budget), 4), round(float(total_cost_budget), 4), bool(enable_joint))
+    cfg_key = (
+        int(seed),
+        str(family),
+        int(max_experiments),
+        round(float(discovery_budget), 4),
+        round(float(total_cost_budget), 4),
+        bool(enable_joint),
+        bool(enable_memory),
+    )
     if (
         not force_rerun
         and st.session_state.get("lab_single_ledger") is not None
@@ -258,10 +275,17 @@ def run_single_lab_environment(
         return st.session_state["lab_single_ledger"]
 
     st.session_state["lab_last_error"] = None
+    st.session_state["lab_nomem_comparison"] = None
     try:
         active = () if family == "null_control" else None
         sim_fam = "ordinary" if family == "null_control" else family
         env, truth, _ = make_environment(int(seed), sim_fam, active=active)
+        mem_store = (
+            CausalMemoryStore(st.session_state.get("memory_db_path", str(DEFAULT_MEMORY_DB_PATH)))
+            if enable_memory
+            else None
+        )
+        ep_id = f"lab_{family}_{int(seed)}_{int(time.time() * 1000)}"
         ledger = run_investigation(
             env,
             max_experiments=int(max_experiments),
@@ -270,6 +294,10 @@ def run_single_lab_environment(
             target_risk=float(target_risk),
             enable_mitigation=bool(enable_mitigation),
             enable_joint=bool(enable_joint),
+            memory_store=mem_store,
+            enable_memory=bool(enable_memory),
+            store_results_to_memory=bool(enable_memory and store_results_to_memory),
+            episode_id=ep_id,
             seed=42,
         )
         ledger.setdefault("post_investigation_verification", [])
@@ -287,6 +315,73 @@ def run_single_lab_environment(
     except Exception as exc:
         st.session_state["lab_last_error"] = f"Lab investigation failed: {exc}"
         return None
+
+
+def compare_lab_against_nomem_baseline(
+    seed: int,
+    family: str,
+    *,
+    max_experiments: int = 8,
+    discovery_budget: float = 12.0,
+    total_cost_budget: float = 25.0,
+    target_risk: float = 0.15,
+    enable_mitigation: bool = True,
+    enable_joint: bool = True,
+) -> dict | None:
+    """Execute a fresh matched no-memory run on the same Lab environment to measure real savings."""
+    cur_ledger = st.session_state.get("lab_single_ledger")
+    if cur_ledger is None:
+        return None
+    try:
+        active = () if family == "null_control" else None
+        sim_fam = "ordinary" if family == "null_control" else family
+        env_base, _, _ = make_environment(int(seed), sim_fam, active=active)
+        base_ledger = run_investigation(
+            env_base,
+            max_experiments=int(max_experiments),
+            discovery_budget=float(discovery_budget),
+            total_cost_budget=float(total_cost_budget),
+            target_risk=float(target_risk),
+            enable_mitigation=bool(enable_mitigation),
+            enable_joint=bool(enable_joint),
+            enable_memory=False,
+            seed=42,
+        )
+        b_bud = base_ledger["budget_accounting"]
+        m_bud = cur_ledger["budget_accounting"]
+        b_disc = base_ledger["discovery"]
+        m_disc = cur_ledger["discovery"]
+        comp = {
+            "baseline_total_experiments": int(b_bud["total_batches"]),
+            "memory_total_experiments": int(m_bud["total_batches"]),
+            "experiments_saved": int(b_bud["total_batches"] - m_bud["total_batches"]),
+            "baseline_discovery_experiments": int(b_disc["experiment_count"]),
+            "memory_discovery_experiments": int(m_disc["experiment_count"]),
+            "discovery_experiments_saved": int(b_disc["experiment_count"] - m_disc["experiment_count"]),
+            "baseline_cost": float(b_bud["total_cost"]),
+            "memory_cost": float(m_bud["total_cost"]),
+            "cost_saved": round(float(b_bud["total_cost"] - m_bud["total_cost"]), 4),
+            "baseline_posterior_prob": float(base_ledger["priors_and_posteriors"]["posterior_probability"]),
+            "memory_posterior_prob": float(cur_ledger["priors_and_posteriors"]["posterior_probability"]),
+            "baseline_hypothesis": list(base_ledger["priors_and_posteriors"]["active_hypothesis"]),
+            "memory_hypothesis": list(cur_ledger["priors_and_posteriors"]["active_hypothesis"]),
+            "baseline_decision": str(base_ledger["intervention_effectiveness"]["decision_category"]),
+            "memory_decision": str(cur_ledger["intervention_effectiveness"]["decision_category"]),
+        }
+        cur_ledger.setdefault("memory_reuse", {})["matched_baseline_comparison"] = comp
+        st.session_state["lab_nomem_comparison"] = comp
+        return comp
+    except Exception as exc:
+        st.session_state["lab_last_error"] = f"Matched baseline comparison failed: {exc}"
+        return None
+
+
+def clear_causal_memory_store() -> int:
+    """Clear all records from the local SQLite causal memory store."""
+    ms = CausalMemoryStore(st.session_state.get("memory_db_path", str(DEFAULT_MEMORY_DB_PATH)))
+    removed = ms.clear()
+    st.session_state["memory_last_notice"] = f"Cleared {removed} stored evidence records from the local SQLite knowledge store."
+    return removed
 
 
 def verify_dose_07_live(source_key: str, knob: str) -> dict | None:

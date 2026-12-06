@@ -7,6 +7,7 @@ import pandas as pd
 ROOT_DIR = Path(__file__).resolve().parents[1]
 RESULTS_DIR = ROOT_DIR / "results"
 RESULTS_V1_DIR = RESULTS_DIR / "v1"
+MEMORY_BENCHMARK_DIR = RESULTS_DIR / "advanced" / "causal_memory"
 
 METHOD_DISPLAY_NAMES = {
     "rootzero_active": "ROOTZERO V2 (Active EIG + Mitigate)",
@@ -272,3 +273,14 @@ def compute_dose07_coverage_stats(df_dose07: pd.DataFrame | None) -> pd.DataFram
             "undercoverage_pp": (0.95 - emp_cov) * 100.0 if not pd.isna(emp_cov) else float("nan"),
         })
     return pd.DataFrame(rows)
+
+
+def load_causal_memory_benchmark_bundle(base_dir: Path | None = None) -> dict:
+    """Load Phase 8.2 causal memory benchmark artifacts cleanly if present."""
+    d = base_dir or MEMORY_BENCHMARK_DIR
+    return {
+        "dir": str(d),
+        "summary": safe_read_csv(d / "memory_benchmark_summary.csv"),
+        "raw": safe_read_csv(d / "memory_benchmark_raw.csv"),
+        "manifest": safe_read_json(d / "memory_benchmark_manifest.json"),
+    }

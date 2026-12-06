@@ -22,3 +22,5 @@ Thumbs.db
 *.pem
 *.key
 .streamlit/secrets.toml
+
+.rootzero_memory.sqlite*

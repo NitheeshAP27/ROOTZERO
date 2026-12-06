@@ -28,9 +28,12 @@ from dashboard.data_loader import (
     fmt_pct,
     format_abstention_reasons,
     load_benchmark_bundle,
+    load_causal_memory_benchmark_bundle,
     safe_read_json,
 )
 from dashboard.state import (
+    clear_causal_memory_store,
+    compare_lab_against_nomem_baseline,
     ensure_twin_pair,
     execute_manual_arena_trial,
     invalidate_incompatible_arena_state,
@@ -43,6 +46,7 @@ from dashboard.state import (
 )
 from dashboard.theme import decision_badge_html, render_kpi_card
 from rootzero.contracts import KNOBS, MAX_DOSE
+from rootzero.memory import DEFAULT_MEMORY_DB_PATH, CausalMemoryStore
 
 
 def _format_dose_map(doses: dict | None) -> str:
@@ -118,6 +122,193 @@ def _render_reconciled_budget_strip(ledger: dict) -> None:
             post_note,
             "teal" if acc["reconciled"] else "red",
         )
+
+
+def _render_causal_memory_panel(
+    *,
+    ledger: dict,
+    source: str,
+    allow_lab_actions: bool = False,
+    lab_seed: int | None = None,
+    lab_family: str | None = None,
+    lab_budget: float = 25.0,
+    lab_joint: bool = True,
+    key_prefix: str = "mem",
+) -> None:
+    """Render compact Causal Memory, reuse accounting, conflict status, and benchmark savings panel."""
+    mem = ledger.get("memory_reuse") or {}
+    db_path = st.session_state.get("memory_db_path", str(DEFAULT_MEMORY_DB_PATH))
+    from pathlib import Path as _Path
+    try:
+        if db_path != ":memory:" and not _Path(db_path).exists() and not mem.get("enabled"):
+            stored_rows = []
+            total_stored = 0
+            stale_stored = 0
+        else:
+            store = CausalMemoryStore(db_path)
+            stored_rows = store.list_records(limit=100)
+            total_stored = store.count_records()
+            stale_stored = store.count_records(status="stale") + store.count_records(status="context_dependent")
+    except Exception:
+        stored_rows = []
+        total_stored = 0
+        stale_stored = 0
+
+    mem_bench = load_causal_memory_benchmark_bundle()
+    bench_sum = mem_bench.get("summary")
+
+    expanded_mem = bool(mem.get("enabled") or mem.get("conflicts_detected"))
+    with st.expander("Causal Memory & Experiment Reuse Accounting", expanded=expanded_mem):
+        m1, m2, m3, m4 = st.columns(4)
+        with m1:
+            render_kpi_card(
+                "Memory Reuse Status",
+                "ACTIVE" if mem.get("enabled") else "DISABLED",
+                "Prior applied: " + ("Yes" if mem.get("prior_applied") else "No (cold start)"),
+                "teal" if mem.get("prior_applied") else "slate",
+            )
+        with m2:
+            render_kpi_card(
+                "Retrieved / Accepted",
+                f"{int(mem.get('accepted_count', 0))} / {int(mem.get('retrieved_count', 0))}",
+                f"Rejected: {int(mem.get('rejected_count', 0))} | Store total: {total_stored}",
+                "blue",
+            )
+        with m3:
+            conf_list = mem.get("conflicts_detected", [])
+            confirmed_knobs = mem.get("fresh_confirmed_knobs", [])
+            conf_str = ", ".join(confirmed_knobs) if confirmed_knobs else "None"
+            render_kpi_card(
+                "Fresh Confirmation / Conflicts",
+                f"{len(confirmed_knobs)} confirmed | {len(conf_list)} conflict",
+                f"Confirmed: {conf_str}" if not mem.get("prior_reverted_on_conflict") else "Conflict reverted to fresh Bayes",
+                "amber" if conf_list else ("teal" if confirmed_knobs else "slate"),
+            )
+        with m4:
+            # Show matched comparison savings if actually measured, else benchmark savings if file exists, else N/A
+            matched = mem.get("matched_baseline_comparison") or (
+                st.session_state.get("lab_nomem_comparison") if allow_lab_actions else None
+            )
+            if matched:
+                sav_val = f"{matched['experiments_saved']:+d} exp / {matched['cost_saved']:+.2f} cost"
+                sav_sub = f"Matched baseline: {matched['baseline_total_experiments']} vs {matched['memory_total_experiments']} batches"
+                sav_acc = "teal" if matched["experiments_saved"] > 0 else "amber"
+            elif bench_sum is not None and not bench_sum.empty and "experiments_saved_mean" in bench_sum.columns:
+                row_m = bench_sum[(bench_sum["mode"] == "with_memory") & (bench_sum["family"] == "ALL")]
+                if not row_m.empty:
+                    r0 = row_m.iloc[0]
+                    sav_val = f"{fmt_metric(r0.get('experiments_saved_mean'), '{:+.2f}')} exp"
+                    sav_sub = f"Benchmarked cost saved: {fmt_metric(r0.get('cost_saved_mean'), '{:+.2f}')} | Acc: {fmt_pct(r0.get('exact_subset_acc_mean'))}"
+                    sav_acc = "teal"
+                else:
+                    sav_val, sav_sub, sav_acc = "N/A", "Run benchmark or matched check", "slate"
+            else:
+                sav_val, sav_sub, sav_acc = "N/A", "Run matched baseline check (no fabricated savings)", "slate"
+            render_kpi_card("Measured Experiment Savings", sav_val, sav_sub, sav_acc)
+
+        if mem.get("conflicts_detected"):
+            st.warning(
+                "Stale or Contradictory Historical Evidence Detected: Fresh confirmatory observations disagreed with "
+                "retrieved memory, so historical pseudo-statistics were reverted and affected records downweighted for auditing."
+            )
+            st.dataframe(pd.DataFrame(mem["conflicts_detected"]), width="stretch", hide_index=True)
+
+        if mem.get("rejected_reasons"):
+            st.caption(f"Compatibility Rejection Breakdown: `{mem['rejected_reasons']}`")
+
+        # Interactive Lab controls to compare against matched baseline or disable/clear memory
+        b_col1, b_col2, b_col3 = st.columns([1.4, 1.0, 1.0])
+        if allow_lab_actions and lab_seed is not None and lab_family is not None:
+            if b_col1.button(
+                "Compare vs. Matched No-Memory Baseline",
+                key=f"{key_prefix}_cmp_nomem",
+                width="stretch",
+            ):
+                compare_lab_against_nomem_baseline(
+                    lab_seed,
+                    lab_family,
+                    total_cost_budget=float(lab_budget),
+                    enable_joint=bool(lab_joint),
+                )
+                st.rerun()
+        if b_col2.button("Disable Causal Memory", key=f"{key_prefix}_disable_mem", width="stretch"):
+            st.session_state["memory_enabled"] = False
+            st.session_state["memory_last_notice"] = "Persistent Causal Memory disabled for subsequent runs."
+            st.rerun()
+        if b_col3.button("Clear Knowledge Store", key=f"{key_prefix}_clear_store", width="stretch"):
+            clear_causal_memory_store()
+            st.rerun()
+
+        t_acc, t_store, t_bench = st.tabs([
+            "Retrieved & Compatibility Log",
+            f"SQLite Store ({total_stored} total / {stale_stored} stale)",
+            "Benchmarked Savings (results/advanced/causal_memory/)",
+        ])
+        with t_acc:
+            acc_recs = mem.get("accepted_records_summary", [])
+            rej_recs = mem.get("rejected_records_summary", [])
+            if acc_recs:
+                st.markdown("**Accepted Compatible Evidence**")
+                st.dataframe(
+                    pd.DataFrame([
+                        {
+                            "ID": r["evidence_id"],
+                            "Episode": r["episode_id"],
+                            "Control": r["control_id"],
+                            "Dose": f"{float(r['dose']):.0%}",
+                            "Benefit (ms)": round(float(r["mean_benefit_ms"]), 2),
+                            "Similarity": r.get("similarity"),
+                            "Trust": r.get("trust_weight"),
+                            "Alpha": r.get("discount_alpha"),
+                            "Age (s)": r.get("age_sec"),
+                            "Status": r.get("status"),
+                            "Validation": r.get("validation_status"),
+                            "Stage": (r.get("provenance") or {}).get("source_stage", ""),
+                        }
+                        for r in acc_recs
+                    ]),
+                    width="stretch",
+                    hide_index=True,
+                )
+            else:
+                st.caption("No historical records accepted for this ledger.")
+            if rej_recs:
+                st.markdown("**Rejected / Filtered Historical Evidence**")
+                st.dataframe(pd.DataFrame(rej_recs), width="stretch", hide_index=True)
+
+        with t_store:
+            if stored_rows:
+                st.dataframe(
+                    pd.DataFrame([
+                        {
+                            "Evidence ID": r["evidence_id"],
+                            "Episode": r["episode_id"],
+                            "Kind": r["record_kind"],
+                            "Control": r["control_id"],
+                            "Dose": f"{float(r['dose']):.0%}",
+                            "Benefit (ms)": round(float(r["mean_benefit_ms"]), 2),
+                            "Fail Rate": f"{float(r['observed_failure_rate']):.1%}",
+                            "Cost": r["experimental_cost"],
+                            "Validation": r["validation_status"],
+                            "Trust": round(float(r["trust_weight"]), 3),
+                            "Status": r["status"],
+                            "Conflicts": r["conflict_count"],
+                            "Reason": r.get("last_status_reason", ""),
+                            "Schema/Model": f"{r['schema_version']} / {r['model_version']}",
+                        }
+                        for r in stored_rows
+                    ]),
+                    width="stretch",
+                    hide_index=True,
+                )
+            else:
+                st.caption("Local SQLite causal memory store is empty.")
+
+        with t_bench:
+            if bench_sum is None or bench_sum.empty:
+                st.info("No `results/advanced/causal_memory/memory_benchmark_summary.csv` found yet. Run `python -m evaluation.causal_memory_benchmark` to populate benchmarked savings.")
+            else:
+                st.dataframe(bench_sum, width="stretch", hide_index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -481,9 +672,38 @@ def render_investigation_lab() -> None:
         s_seed = sc2.number_input("Seed", min_value=0, max_value=99999, value=19, step=1)
         s_bud = sc3.slider("Total Budget", 10.0, 35.0, 25.0, 1.0, key="lab_bud")
         s_joint = sc4.checkbox("Joint Search", value=True, key="lab_joint")
-        if sc5.button("Run Lab Investigation", type="primary", width="stretch"):
-            run_single_lab_environment(int(s_seed), s_fam, total_cost_budget=float(s_bud), enable_joint=bool(s_joint), force_rerun=True)
+        mc1, mc2, mc3 = st.columns([1.1, 1.1, 1.2])
+        s_mem = mc1.checkbox(
+            "Enable Persistent Causal Memory",
+            value=bool(st.session_state.get("memory_enabled", False)),
+            key="lab_mem_enabled",
+        )
+        st.session_state["memory_enabled"] = bool(s_mem)
+        s_save_mem = mc2.checkbox(
+            "Persist Fresh Evidence to Store",
+            value=bool(st.session_state.get("memory_store_to_db", True)),
+            disabled=not s_mem,
+            key="lab_mem_save",
+        )
+        st.session_state["memory_store_to_db"] = bool(s_save_mem)
+        if mc3.button("Clear Knowledge Store", key="lab_clear_mem", width="stretch"):
+            clear_causal_memory_store()
             st.rerun()
+
+        if sc5.button("Run Lab Investigation", type="primary", width="stretch"):
+            run_single_lab_environment(
+                int(s_seed),
+                s_fam,
+                total_cost_budget=float(s_bud),
+                enable_joint=bool(s_joint),
+                enable_memory=bool(s_mem),
+                store_results_to_memory=bool(s_save_mem),
+                force_rerun=True,
+            )
+            st.rerun()
+
+    if st.session_state.get("memory_last_notice"):
+        st.info(st.session_state["memory_last_notice"])
 
     source, ledger = _select_active_ledger("lab")
     if ledger is None:
@@ -557,6 +777,17 @@ def render_investigation_lab() -> None:
         "- **Marginal Causal Inclusions**: " + "; ".join(f"`{k}`: {v:.1%} (E[effect]={eff_ms.get(k, 0.0):+.1f} ms)" for k, v in incl_sorted),
     ]
     st.markdown("\n".join(lines))
+
+    _render_causal_memory_panel(
+        ledger=ledger,
+        source=source,
+        allow_lab_actions=(source == "Single Lab Run"),
+        lab_seed=int(st.session_state.get("lab_config_key", (19,))[0]) if st.session_state.get("lab_config_key") else None,
+        lab_family=str(st.session_state.get("lab_config_key", (19, "ordinary"))[1]) if st.session_state.get("lab_config_key") else None,
+        lab_budget=float(st.session_state.get("lab_config_key", (19, "ordinary", 8, 12.0, 25.0))[4]) if st.session_state.get("lab_config_key") else 25.0,
+        lab_joint=bool(st.session_state.get("lab_config_key", (19, "ordinary", 8, 12.0, 25.0, True))[5]) if st.session_state.get("lab_config_key") else True,
+        key_prefix="lab",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1120,6 +1351,8 @@ def render_evidence_ledger() -> None:
         st.subheader("Post-Investigation 7% Dose Verification Log (Separate from Locked Validation)")
         st.caption("Fresh 7% batches triggered interactively in Intervention Studio are accounted separately and never overwrite locked validation records.")
         st.dataframe(pd.DataFrame(post_ver), width="stretch", hide_index=True)
+
+    _render_causal_memory_panel(ledger=ledger, source=choice, allow_lab_actions=False, key_prefix="ledger")
 
     ledger_json = json.dumps(ledger, indent=2)
     st.download_button(
